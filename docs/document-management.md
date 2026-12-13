@@ -18,7 +18,7 @@ The adapter listens only on `127.0.0.1:8766`. Vite proxies `/api/document-admin`
 - Open source: view stored chunks and original page metadata.
 - Archive/activate: changes chunk metadata `active`, then verifies all rows; never deletes the source file or invents an approval status.
 
-The UI keeps its staff controls. The local document service no longer has a second Supabase login requirement: a private server-to-server capability connects Vite to the adapter. Vite accepts these document requests only from loopback clients and same-origin browser requests; LAN clients and cross-site origins are denied. The adapter rejects direct calls without the capability. This is a trusted local administrator tool, not a public production API. The capability stays in ignored `services/document-admin/.private/local-proxy.key`, never in frontend bundles. The Supabase service key stays in rag-bot/.env. No database permissions or RLS rules are changed.
+The UI keeps its staff controls. The local document service no longer has a second Supabase login requirement: a private server-to-server capability connects Vite to the adapter. Vite accepts these document requests only from loopback clients and same-origin browser requests; LAN clients and cross-site origins are denied. The adapter rejects direct calls without the capability. This is a trusted local administrator tool, not a public production API. The capability stays in ignored `services/document-admin/.private/local-proxy.key`, never in frontend bundles. The Supabase service-role key stays in the shared local `.env` and is passed only to the local server adapter. No database permissions or RLS rules are changed.
 
 ## Limits
 

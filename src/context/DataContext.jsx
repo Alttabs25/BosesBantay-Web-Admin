@@ -2215,6 +2215,11 @@ export function DataProvider({ children }) {
 
   const hasDynamicModuleAccess = (role, moduleKey) => {
     if (ALWAYS_ON_MODULES.includes(moduleKey)) return true
+    // Keep complaint confirmation in its own navigation page for Tanods and
+    // the staff roles that assign and review their confirmations.
+    if (moduleKey === 'fieldVerification') return [
+      ROLES.TANOD, ROLES.SECRETARY, ROLES.CAPTAIN, 'Punong Barangay', ROLES.ADMIN,
+    ].includes(role)
     if (role === ROLES.ADMIN) return hasModuleAccess(role, moduleKey)
     const override = roleModuleAccess[role]?.[moduleKey]
     if (override !== undefined) return override

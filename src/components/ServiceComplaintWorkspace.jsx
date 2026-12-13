@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
 import ServiceComplaintActions from './ServiceComplaintActions'
+import ServiceComplaintVerification from './ServiceComplaintVerification'
 import { useLayoutEffect, useRef, useState } from 'react'
 import ComplaintLocationMap from './ComplaintLocationMap'
 import { ArrowLeft, ChevronLeft, ChevronRight, MapPin, LocateFixed } from 'lucide-react'
@@ -35,6 +36,7 @@ function Status({ report }) {
 export default function ServiceComplaintWorkspace({ reports, selectedId, onSelect, onClose, onClear, hasFilters, total, allReports = reports, onStatusSelect, activeStatus = "all", onCategorySelect }) {
   const { user } = useAuth()
   const { fetchData } = useData()
+  const canManageVerification = ['Barangay Secretary','Barangay Captain','Punong Barangay','System Administrator'].includes(user?.role)
   const [correctionReport, setCorrectionReport] = useState(null)
   const canCorrect = ['Barangay Secretary','Barangay Captain','Punong Barangay','System Administrator','Lupon Member','Lupong Tagapamayapa Member'].includes(user?.role)
   async function saveCorrection({ lat, lng, location, reason }) {
@@ -56,6 +58,7 @@ export default function ServiceComplaintWorkspace({ reports, selectedId, onSelec
     setMapReportKey(`${report.sourceTable}:${report.dbId || report.id}`)
   }
   const workspaceRef = useRef(null)
+  const complaintActionsRef = useRef(null)
   useLayoutEffect(() => {
     const root = workspaceRef.current
     if (!root) return
@@ -151,7 +154,11 @@ export default function ServiceComplaintWorkspace({ reports, selectedId, onSelec
 
       </div>
     </aside>}
-    {selected && <aside className="complaint-actions-panel overflow-hidden rounded-xl border border-slate-200 bg-white" aria-label="Progress at actions"><div className="border-b border-slate-200 bg-slate-50/70 px-5 py-3.5"><h2 className="text-sm font-semibold text-slate-900">Manage complaint</h2></div><div className="complaint-scroll p-5"><ServiceComplaintActions key={selectedKey} report={selected} /></div></aside>}
+    {selected && <aside className="complaint-actions-panel overflow-hidden rounded-xl border border-slate-200 bg-white" aria-label="Progress at actions"><div className="border-b border-slate-200 bg-slate-50/70 px-5 py-3.5"><h2 className="text-sm font-semibold text-slate-900">Manage complaint</h2></div><div className="complaint-scroll p-5">
+      {canManageVerification && <ServiceComplaintVerification key={`verification-${selectedKey}`} report={selected} onContinue={() => complaintActionsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />}
+      {canManageVerification && <div className="my-5 border-t border-slate-200" aria-hidden="true" />}
+      <div ref={complaintActionsRef}><ServiceComplaintActions key={`actions-${selectedKey}`} report={selected} /></div>
+    </div></aside>}
     <BlotterMapModal correction open={Boolean(correctionReport)} report={correctionReport} onClose={() => setCorrectionReport(null)} onSave={saveCorrection} />
   </div>
 }

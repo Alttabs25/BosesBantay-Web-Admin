@@ -34,83 +34,11 @@ cd BosesBantay-Web-Admin
 npm install
 ```
 
-### 4. Set Up Environment Variables
-1. In the root directory, create a new file named `.env.local` (this file is already ignored by Git, so your keys will not be leaked to GitHub).
-2. Copy and paste the template below, replacing the values with your team's Supabase credentials:
+### 4. Set Up Local Configuration
 
-```ini
-VITE_SUPABASE_URL=[https://your-project-id.supabase.co](https://your-project-id.supabase.co)
-VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
-```
+The Web Admin, mobile app, and local chatbot backend use one private shared env file outside the repositories: `C:\Users\Paul Braganza\Downloads\BOSES BANTAY\.env`. Copy [`docs/local-stack.env.example`](docs/local-stack.env.example) there and fill in values locally. The local Web Admin loads only `BB_SUPABASE_URL` and `BB_SUPABASE_ANON_KEY` into its browser configuration; the Supabase service-role key is passed only to the local Python adapter.
 
----
-
-##  Supabase Database & Auth Setup
-To make the dashboard fully functional, you need to execute the schema and trigger updates in your Supabase project.
-
-### Step 1: Run the Core Schema
-1. Open [supabase_schema.sql](supabase_schema.sql) in your code editor and copy the entire script.
-2. Go to your **Supabase Dashboard > SQL Editor**, paste the code, and click **Run**. 
-   * *This will create all database tables, columns, references, and initial role entries.*
-
-### Step 2: Configure Roles, Triggers, and RLS
-1. Open [update_roles_and_users.sql](update_roles_and_users.sql) and copy the script.
-2. Go to **Supabase Dashboard > SQL Editor**, paste the code, and click **Run**.
-   * *This disables Row Level Security (RLS) for active prototyping, updates default role strings to match the front-end constants, and registers the SQL trigger that automatically inserts new users into `public.users` when they sign up.*
-
-### Step 3: Register Password Reset Helper Function
-1. Open [update_admin_set_user_password.sql](update_admin_set_user_password.sql) and copy the script.
-2. Go to **Supabase Dashboard > SQL Editor**, paste the code, and click **Run**.
-   * *This registers the `admin_set_user_password` RPC function, allowing administrators to update other users' passwords directly from the dashboard without needing verification emails.*
-
-### Step 4: Turn Off Email Confirmation (Critical)
-To prevent getting rate-limited during sign-ups or getting the `"email rate limit exceeded"` error:
-1. Navigate to your **Supabase Dashboard > Authentication > Providers > Email**.
-2. Toggle **Confirm email** to **OFF** (Disabled).
-3. Click **Save** at the bottom of the page.
-
----
-
-##  Running the App
-Start the local development server:
-```bash
-npm run dev
-```
-Open your browser and navigate to the local URL (usually `http://localhost:5173`).
-
----
-
-##  Branching & Team Collaboration
-
-To keep the `main` branch working and clean, please do not push directly to `main`. Create your own branch for every task.
-
-### 1. Get the Latest Code
-Before creating a new branch, make sure your local copy of `main` is up to date:
-```bash
-git checkout main
-git pull origin main
-```
-
-### 2. Create and Switch to Your Branch
-Create and switch to your new branch:
-```bash
-git checkout -b <branch-name>
-```
-*(Tip: Type `git branch` to check what branch you are on.)*
-
-### 3. Save Your Changes
-Save your work with a short and clear message:
-```bash
-git add .
-git commit -m "add your commit message here"
-```
-
-### 4. Push Your Branch to GitHub
-Upload your branch to GitHub:
-```bash
-git push -u origin <branch-name>
-```
-
+The shared file is ignored by Git because it lives outside the repositories. For a different location set `BOSES_BANTAY_ENV_FILE`. Vercel and EAS builds cannot read your local file; configure their public variables and server secrets separately in hosting dashboards. See [`docs/project-migration.md`](docs/project-migration.md).
 ### 5. Create a Pull Request (PR)
 1. Open the [BosesBantay-Web-Admin GitHub repository](https://github.com/Alttabs25/BosesBantay-Web-Admin).
 2. Click the green **Compare & pull request** button next to your branch.

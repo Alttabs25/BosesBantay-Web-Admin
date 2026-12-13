@@ -17,6 +17,7 @@ import Reports from './pages/Reports'
 import AuditLogs from './pages/AuditLogs'
 import Profile from './pages/Profile'
 import EmergencyDirectory from './pages/EmergencyDirectory'
+import FieldVerifications from './pages/FieldVerifications'
 
 function App() {
   return (
@@ -71,6 +72,7 @@ function App() {
             </RoleGuard>
           }
         />
+        <Route path="/complaint-confirmations" element={<RoleGuard module="fieldVerification"><FieldVerifications /></RoleGuard>} />
         <Route
           path="/blotter"
           element={

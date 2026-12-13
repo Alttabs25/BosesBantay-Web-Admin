@@ -1,5 +1,5 @@
-import ServiceControls from '../components/ServiceControls'
+import ServiceStatus from '../components/ServiceStatus'
 
 export default function Services() {
-  return <div><ServiceControls /></div>
+  return <ServiceStatus />
 }

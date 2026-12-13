@@ -33,6 +33,18 @@ export default function Dashboard() {
   const { user } = useAuth()
   const { users, incidents, blotterReports, documents, auditLog } = useData()
 
+  // Kagawad dashboard totals must include every submitted blotter, not only
+  // incidents already approved for GIS mapping. `blotterReports` is the
+  // deduplicated registry combining mobile blotters and legacy pre-blotters.
+  const kagawadBlotters = blotterReports.filter((report) => report.reportType === 'blotter')
+  const kagawadTypeData = Object.entries(
+    kagawadBlotters.reduce((counts, report) => {
+      const label = report.classification || report.title || 'Hindi tinukoy'
+      counts[label] = (counts[label] ?? 0) + 1
+      return counts
+    }, {}),
+  ).map(([label, value]) => ({ label, value, color: 'blue' }))
+
   const pendingVerifications = users.filter((account) => account.status === 'Pending').length
   const underReview = blotterReports.filter((report) => report.status === 'Sinuri').length
   const investigating = blotterReports.filter((report) => report.status === 'Inimbestigahan').length
@@ -96,7 +108,7 @@ export default function Dashboard() {
             <StatTile icon={ClipboardList} label="Sinuri (Under Review)" value={underReview} accent="orange" />
           </>}
           {user?.role === ROLES.LUPON && <StatTile icon={Gavel} label="Nakatalagang Kaso (Investigating)" value={investigating} accent="orange" />}
-          {user?.role === ROLES.KAGAWAD && <StatTile icon={TrendingUp} label="Kabuuang Insidente" value={incidents.length} accent="blue" />}
+          {user?.role === ROLES.KAGAWAD && <StatTile icon={TrendingUp} label="Kabuuang Blotter Reports" value={kagawadBlotters.length} accent="blue" />}
           {user?.role === ROLES.ADMIN && <>
             <StatTile icon={Users} label="Kabuuang Account" value={users.length} accent="blue" />
             <StatTile icon={UserCheck} label="Naghihintay na Verification" value={pendingVerifications} accent="orange" />
@@ -123,7 +135,7 @@ export default function Dashboard() {
             <MiniBarChart title="Chatbot Query Volume (sample)" data={chatbotQueryData} />
           </div>}
 
-          {user?.role === ROLES.KAGAWAD && <div className="dashboard-chart-grid single"><MiniBarChart title="Insidente ayon sa Klasipikasyon (Committee View)" data={classificationData} /></div>}
+          {user?.role === ROLES.KAGAWAD && <div className="dashboard-chart-grid single"><MiniBarChart title="Blotter reports ayon sa uri · Buong barangay" data={kagawadTypeData} /></div>}
           {user?.role === ROLES.TANOD && <div className="dashboard-chart-grid single"><MiniBarChart title="Insidente ayon sa Kalubhaan (Intake)" data={severityData} /></div>}
           {user?.role === ROLES.ADMIN && <div className="dashboard-chart-grid">
             <MiniBarChart title="Kabuuan ng Rehistradong Residente" data={registrationData} />

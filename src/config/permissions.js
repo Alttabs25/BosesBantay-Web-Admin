@@ -36,6 +36,14 @@ export const PERMISSIONS = {
     [CAPTAIN]: ['read', 'update', 'confirm'],
     [ADMIN]: ['read', 'update', 'confirm'],
   },
+  fieldVerification: {
+    [SECRETARY]: ['read', 'update'],
+    [TANOD]: ['read', 'update'],
+    [LUPON]: [],
+    [KAGAWAD]: [],
+    [CAPTAIN]: ['read', 'update'],
+    [ADMIN]: ['read', 'update'],
+  },
   userAccounts: {
     [SECRETARY]: [],
     [TANOD]: [],

@@ -39,6 +39,7 @@ export default function ServiceComplaintActions({ report }) {
   const [saving, setSaving] = useState(false)
   const [retry, setRetry] = useState(0)
   const [showAllHistory, setShowAllHistory] = useState(false)
+  const [fieldVerification, setFieldVerification] = useState(null)
   const request = useRef(null)
   const expectedLast = useRef(null)
   const lastQuickNote = useRef('')
@@ -49,17 +50,20 @@ export default function ServiceComplaintActions({ report }) {
       if (!active) return
       if (failure) setError('Hindi ma-load ang action history. Subukan muli bago mag-save.')
       else { setEvents(data || []); setError('') }
+      const { data: verificationData } = await supabase.rpc('list_service_verification_cases', { p_source: source, p_report_id: reportId })
+      if (active) setFieldVerification((Array.isArray(verificationData) ? verificationData : []).find(item => item.source_table === source && String(item.report_id) === reportId) || null)
       setLoading(false)
     }
     void load().catch(() => { if (active) { setError('Hindi makakonekta sa server. Subukan muli.'); setLoading(false) } })
-    const channel = supabase.channel(`service-history:${source}:${reportId}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bb_service_events', filter: `report_id=eq.${reportId}` }, () => { void load() }).subscribe(status => { if (status === 'SUBSCRIBED') void load() })
+    const channel = supabase.channel(`service-history:${source}:${reportId}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bb_service_events', filter: `report_id=eq.${reportId}` }, () => { void load() }).on('postgres_changes', { event: '*', schema: 'public', table: 'bb_service_verifications', filter: `report_id=eq.${reportId}` }, () => { void load() }).subscribe(status => { if (status === 'SUBSCRIBED') void load() })
     return () => { active = false; void supabase.removeChannel(channel) }
   }, [source, reportId, retry])
   const latest = events[0]
   const stage = latest?.stage || initialStage(report.status)
   const stageLabel = latest?.action === 'spam' || report.status?.toLowerCase() === 'spam' ? 'Marked as spam' : latest?.action === 'out_of_scope' || report.status?.toLowerCase() === 'out of scope' ? 'Out of scope' : stages[stage]
   const closed = ['resolved','closed_unresolved'].includes(stage)
-  const available = closed ? ['reopen'] : stage === 'received' ? ['start','out_of_scope','spam','close_unresolved'] : ['note','follow_up','resolve','out_of_scope','spam','close_unresolved']
+  const canResolve = fieldVerification?.status === 'reviewed' && fieldVerification?.result === 'confirmed' && fieldVerification?.review_decision === 'accept'
+  const available = (closed ? ['reopen'] : stage === 'received' ? ['start','out_of_scope','spam','close_unresolved'] : ['note','follow_up','resolve','out_of_scope','spam','close_unresolved']).filter(value => value !== 'resolve' || canResolve)
   const canSave = staffRoles.includes(user?.role) && reportId && ['reports','service_complaints'].includes(source)
   async function save() {
     if (saving || !canSave || error || !note.trim() || !available.includes(action)) return
@@ -97,7 +101,8 @@ export default function ServiceComplaintActions({ report }) {
       const reached = index === 0 || index === 1 && stage !== 'received' || index === 2 && closed
       return <li key={index} className={`${reached ? 'is-reached' : ''} ${index === 2 && stage === 'resolved' ? 'is-resolved' : ''}`}><span className="service-step-number">{index === 2 && stage === 'resolved' ? '✓' : index + 1}</span><span>{label}</span></li>
     })}</ol>
-    {loading ? <p className="mt-4 text-xs text-slate-500">Loading history…</p> : error ? <div role="alert" className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">{error}<button type="button" onClick={() => { setLoading(true); setRetry(value => value + 1) }} className="ml-2 underline">Retry</button></div> : canSave ? <form onSubmit={event => { event.preventDefault(); if (note.trim() && available.includes(action)) setConfirm(true) }} className="mt-5 space-y-3">
+    {loading ? <p className="mt-4 text-xs text-slate-500">Loading history…</p> : error ? <div role="alert" className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">{error}<button type="button" onClick={() => { setLoading(true); setRetry(value => value + 1) }} className="ml-2 underline">Retry</button></div> : canSave ? <form id="service-complaint-actions-form" onSubmit={event => { event.preventDefault(); if (note.trim() && available.includes(action)) setConfirm(true) }} className="mt-5 space-y-3">
+      {!closed && stage !== 'received' && !canResolve && <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs leading-5 text-blue-900">Mark as resolved becomes available after a Tanod field check is confirmed and accepted by staff. Other complaint actions remain available.</p>}
       <fieldset disabled={saving}><legend className="mb-3 text-xs font-semibold text-slate-600">Choose an action</legend><div className="service-action-options">{available.map(value => <label key={value} className={`service-action-option ${action === value ? 'is-selected' : ''} ${['close_unresolved','spam','out_of_scope'].includes(value) ? 'is-secondary-action' : ''}`}><input type="radio" name={`service-action-${reportId}`} required checked={action === value} onChange={() => { setAction(value); if (note === lastQuickNote.current) setNote(''); lastQuickNote.current = ''; expectedLast.current = latest?.id || null; request.current = null }} /><span>{actions[value]}</span></label>)}</div></fieldset>
       {action && <><label className="block text-xs font-medium text-slate-600">{action === 'spam' ? 'Bakit spam ang report na ito?' : action === 'out_of_scope' ? 'Bakit out of scope? Ilagay kung saan dapat lumapit.' : action === 'resolve' ? 'Ano ang ginawa para ma-resolve?' : action === 'close_unresolved' ? 'Bakit isinasara nang hindi resolved? Ilagay ang referral o next step.' : action === 'reopen' ? 'Dahilan ng reopening' : 'Tala / ginawa at susunod na hakbang'}<textarea required maxLength={4000} disabled={saving} value={note} onChange={event => { setNote(event.target.value); request.current = null }} rows={4} className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm leading-6 text-slate-900" /></label><div role="group" aria-label="Quick-fill notes for selected action" className="flex flex-wrap gap-2">{(quickNotes[action] || []).map(([label, value]) => <button key={label} type="button" disabled={saving} onClick={() => { setNote(value); lastQuickNote.current = value; request.current = null }} className={`rounded-lg border px-3 py-2 text-[11px] font-medium transition-colors disabled:opacity-50 ${note === value ? 'border-blue-300 bg-blue-50 text-bb-blue' : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-blue-200 hover:bg-blue-50'}`}>{label}</button>)}</div><p className="text-xs leading-5 text-slate-500">Makikita ng nagsumite ang note na ito sa notification.</p><button disabled={saving || !note.trim()} className="rounded-lg bg-bb-blue px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50">{saving ? 'Saving…' : 'I-record ang action'}</button></>}
     </form> : null}
