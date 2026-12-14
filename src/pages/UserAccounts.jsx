@@ -1,6 +1,8 @@
 import FilterPopup from '../components/FilterPopup'
 import './UserAccounts.css'
 import { useMemo, useState, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { confirmPendingAccount, rejectPendingAccount } from '../lib/accountConfirmation'
 import {
   CheckCircle2,
   AlertCircle,
@@ -114,10 +116,10 @@ const STATUS_ORDER = {
 }
 
 const BARANGAY_ID_STATUS_BADGE = {
-  Pending: { label: 'Hindi Beripikado', color: 'gray', icon: AlertCircle },
-  unverified: { label: 'Hindi Beripikado', color: 'gray', icon: AlertCircle },
-  secretary_verified: { label: 'Beripikado ng Sekretarya', color: 'orange', icon: Clock },
-  pb_authorized: { label: 'Awtorisado ng Punong Barangay', color: 'green', icon: CheckCircle2 },
+  Pending: { label: 'Naghihintay ng Kumpirmasyon', color: 'gray', icon: AlertCircle },
+  unverified: { label: 'Naghihintay ng Kumpirmasyon', color: 'gray', icon: AlertCircle },
+  secretary_verified: { label: 'Nasa Pagsusuri', color: 'orange', icon: Clock },
+  pb_authorized: { label: 'Beripikado ng Admin', color: 'green', icon: CheckCircle2 },
 }
 
 const ACTION_BY_STATUS = {
@@ -216,7 +218,6 @@ export default function UserAccounts() {
 
   const isAdmin = user?.role === ROLES.ADMIN || user?.role === 'System Administrator' || user?.role === 'System Admin' || (user?.role || '').toLowerCase().includes('admin')
   const isCaptain = user?.role === ROLES.CAPTAIN || user?.role === 'Barangay Captain'
-  const isSecretary = user?.role === ROLES.SECRETARY || user?.role === 'Barangay Secretary'
 
   const [activeTab, setActiveTab] = useState('residents') // 'residents' | 'admin' | 'modules'
   const [addingAdminAccount, setAddingAdminAccount] = useState(false)
@@ -232,8 +233,13 @@ export default function UserAccounts() {
   const [pendingRoleAssignment, setPendingRoleAssignment] = useState(null)
   const [pendingRoleDecision, setPendingRoleDecision] = useState(null)
 
+  const [searchParams] = useSearchParams()
+  const initialStatus = searchParams.get('status')
   const [query, setQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState('All')
+  const [statusFilter, setStatusFilter] = useState(
+    ['All', 'Active', 'Pending', 'Suspended', 'Deactivated'].includes(initialStatus) ? initialStatus : 'All'
+  )
+  const [pendingAccountDecision, setPendingAccountDecision] = useState(null)
   const [adminQuery, setAdminQuery] = useState('')
   const [adminRoleFilter, setAdminRoleFilter] = useState('All')
   const [openMenuId, setOpenMenuId] = useState(null)
@@ -875,13 +881,11 @@ export default function UserAccounts() {
 
                                 {isAdmin && action && (
                                   <button
-                                    disabled={action.label === 'Approve' && (idStatusKey === 'unverified' || idStatusKey === 'Pending')}
-                                    title={action.label === 'Approve' && (idStatusKey === 'unverified' || idStatusKey === 'Pending') ? 'Kailangang ma-verify muna ang Barangay ID bago aprubahan.' : undefined}
                                     onClick={() => {
                                       setOpenMenuId(null)
                                       setPendingStatusActionId(u.id)
                                     }}
-                                    className={`flex w-full items-center gap-2 px-4 py-2 text-[11px] font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                                    className={`flex w-full items-center gap-2 px-4 py-2 text-[11px] font-semibold transition-colors ${
                                       action.label === 'Approve' || action.label === 'I-reactivate' 
                                         ? 'text-green-600 hover:bg-green-50/50' 
                                         : 'text-orange-600 hover:bg-orange-50/50'
@@ -889,6 +893,19 @@ export default function UserAccounts() {
                                   >
                                     <ShieldCheck size={13} className="shrink-0" />
                                     {action.label === 'Approve' ? 'Approve Account' : action.label}
+                                  </button>
+                                )}
+
+                                {isAdmin && u.status === 'Pending' && (
+                                  <button
+                                    onClick={() => {
+                                      setOpenMenuId(null)
+                                      setPendingAccountDecision({ targetUser: u, decision: 'reject' })
+                                    }}
+                                    className="flex w-full items-center gap-2 px-4 py-2 text-[11px] font-semibold text-red-600 hover:bg-red-50/50 transition-colors"
+                                  >
+                                    <XIcon size={13} className="shrink-0" />
+                                    Tanggihan ang Account
                                   </button>
                                 )}
 
@@ -1219,20 +1236,12 @@ export default function UserAccounts() {
                 </Pill>
 
                 <div className="flex gap-2">
-                  {(isSecretary || isAdmin) && (viewingUser.barangayIdStatus === 'unverified' || viewingUser.barangayIdStatus === 'Pending') && (
-                    <button
-                      onClick={() => updateBarangayIdStatus(viewingUser, 'secretary_verified')}
-                      className="rounded-lg bg-gradient-to-b from-orange-500 to-orange-600/90 border border-orange-500/10 shadow-xs hover:shadow-sm px-3 py-1 text-xs font-semibold text-white hover:from-orange-600 hover:to-orange-700 transition-all"
-                    >
-                      I-verify bilang Sekretarya
-                    </button>
-                  )}
-                  {(isCaptain || isAdmin) && viewingUser.barangayIdStatus === 'secretary_verified' && (
+                  {isAdmin && viewingUser.barangayIdStatus !== 'pb_authorized' && (
                     <button
                       onClick={() => updateBarangayIdStatus(viewingUser, 'pb_authorized')}
                       className="rounded-lg bg-gradient-to-b from-green-600 to-green-700/90 border border-green-600/10 shadow-xs hover:shadow-sm px-3 py-1 text-xs font-semibold text-white hover:from-green-700 hover:to-green-800 transition-all"
                     >
-                      I-awtorisa (Punong Barangay)
+                      I-verify bilang Admin
                     </button>
                   )}
                 </div>
@@ -1291,28 +1300,23 @@ export default function UserAccounts() {
             )}
 
             {isAdmin && ACTION_BY_STATUS[viewingUser.status] && (
-              <div className="mt-4 flex justify-end">
+              <div className="mt-4 flex justify-end gap-2">
+                {viewingUser.status === 'Pending' && (
+                  <button
+                    type="button"
+                    onClick={() => setPendingAccountDecision({ targetUser: viewingUser, decision: 'reject' })}
+                    className="rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 transition-all"
+                  >
+                    Tanggihan
+                  </button>
+                )}
                 <button
-                  disabled={
-                    ACTION_BY_STATUS[viewingUser.status].label === 'Approve' &&
-                    (!viewingUser.barangayIdStatus ||
-                      viewingUser.barangayIdStatus === 'unverified' ||
-                      viewingUser.barangayIdStatus === 'Pending')
-                  }
-                  title={
-                    ACTION_BY_STATUS[viewingUser.status].label === 'Approve' &&
-                    (!viewingUser.barangayIdStatus ||
-                      viewingUser.barangayIdStatus === 'unverified' ||
-                      viewingUser.barangayIdStatus === 'Pending')
-                      ? 'Kailangang ma-verify muna ang Barangay ID bago aprubahan.'
-                      : undefined
-                  }
                   onClick={() => setPendingStatusActionId(viewingUser.id)}
-                  className={`rounded-lg border border-black/5 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:shadow-sm transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:brightness-100 disabled:active:scale-100 ${
+                  className={`rounded-lg border border-black/5 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:shadow-sm transition-all hover:brightness-105 active:scale-[0.98] ${
                     ACTION_BY_STATUS[viewingUser.status].className
                   }`}
                 >
-                  {ACTION_BY_STATUS[viewingUser.status].label}
+                  {ACTION_BY_STATUS[viewingUser.status].label === 'Approve' ? 'Approve & Verify' : ACTION_BY_STATUS[viewingUser.status].label}
                 </button>
               </div>
             )}
@@ -1648,6 +1652,31 @@ export default function UserAccounts() {
         }
         confirmLabel={pendingRoleDecision?.decision === 'approve' ? 'Aprubahan' : 'Tanggihan'}
         danger={pendingRoleDecision?.decision === 'reject'}
+      />
+      <ConfirmDialog
+        open={pendingAccountDecision != null}
+        onClose={() => setPendingAccountDecision(null)}
+        onConfirm={async () => {
+          if (!pendingAccountDecision) return
+          const { targetUser, decision } = pendingAccountDecision
+          if (decision === 'approve') {
+            await confirmPendingAccount({ target: targetUser, updateUser, addAuditEntry, showToast })
+          } else {
+            await rejectPendingAccount({ target: targetUser, updateUser, addAuditEntry, showToast })
+          }
+          setPendingAccountDecision(null)
+          setViewingId(null)
+        }}
+        title={pendingAccountDecision?.decision === 'approve' ? 'Kumpirmahin at Aprubahan ang Account' : 'Tanggihan ang Rehistrasyon'}
+        message={
+          pendingAccountDecision
+            ? pendingAccountDecision.decision === 'approve'
+              ? `Sigurado ka bang gusto mong aprubahan at i-verify ang account ni ${pendingAccountDecision.targetUser.name || pendingAccountDecision.targetUser.fullName}? Magiging Active ito.`
+              : `Sigurado ka bang gusto mong tanggihan ang rehistrasyon ni ${pendingAccountDecision.targetUser.name || pendingAccountDecision.targetUser.fullName}? Ide-deactivate ang account.`
+            : ''
+        }
+        confirmLabel={pendingAccountDecision?.decision === 'approve' ? 'Aprubahan' : 'Tanggihan'}
+        danger={pendingAccountDecision?.decision === 'reject'}
       />
     </div>
   )

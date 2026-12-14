@@ -1,7 +1,10 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import './Dashboard.css'
 import {
   Activity,
   BarChart3,
+  Check,
   CheckCircle2,
   ClipboardList,
   Clock,
@@ -11,15 +14,19 @@ import {
   TrendingUp,
   UserCheck,
   Users,
+  X,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
+import { useToast } from '../context/ToastContext'
 import { ROLES, roleDisplayName } from '../config/permissions'
 import StatTile from '../components/StatTile'
 import MiniBarChart from '../components/MiniBarChart'
 import SubmissionTrendChart from '../components/SubmissionTrendChart'
+import ConfirmDialog from '../components/ConfirmDialog'
 import { isServiceComplaint } from '../lib/reportType'
 import { blotterProgress } from '../lib/blotterProgress'
+import { confirmPendingAccount, rejectPendingAccount } from '../lib/accountConfirmation'
 
 const SEVERITY_COLOR = { Mataas: 'red', Katamtaman: 'orange', Mababa: 'green' }
 
@@ -34,9 +41,12 @@ function isToday(dateISO) {
 
 export default function Dashboard() {
   const { user } = useAuth()
-  const { users, incidents, blotterReports, serviceComplaints, dashboardSubmissionDates = [], dashboardSubmissionCounts, documents, auditLog } = useData()
+  const { users, incidents, blotterReports, serviceComplaints, dashboardSubmissionDates = [], dashboardSubmissionCounts, documents, auditLog, updateUser, addAuditEntry } = useData()
+  const { showToast } = useToast()
+  const [pendingAccountDecision, setPendingAccountDecision] = useState(null)
 
-  const pendingVerifications = users.filter((account) => account.status === 'Pending').length
+  const pendingAccounts = users.filter((account) => account.status === 'Pending')
+  const pendingVerifications = pendingAccounts.length
   const underReview = blotterReports.filter((report) => report.status === 'Sinuri').length
   const investigating = blotterReports.filter((report) => report.status === 'Inimbestigahan').length
   const resolved = blotterReports.filter((report) => report.status === 'Nareselba').length
@@ -154,7 +164,6 @@ export default function Dashboard() {
         </div>
         <div className="dashboard-metric-grid">
           {isFullOverview && <>
-            <StatTile icon={UserCheck} label="Naghihintay na Verification" value={pendingVerifications} accent="orange" />
             <StatTile icon={ClipboardList} label="Pending" value={underReview} accent="orange" />
             <StatTile icon={Gavel} label="Investigating" value={investigating} accent="blue" />
             <StatTile icon={CheckCircle2} label="Nareselba" value={resolved} accent="green" />
@@ -195,9 +204,59 @@ export default function Dashboard() {
 
           {user?.role === ROLES.KAGAWAD && <div className="dashboard-chart-grid single"><MiniBarChart title="Insidente ayon sa Klasipikasyon (Committee View)" data={committeeClassificationData} /></div>}
           {user?.role === ROLES.TANOD && <div className="dashboard-chart-grid single"><SubmissionTrendChart data={reportsSubmittedData} /></div>}
-          {user?.role === ROLES.ADMIN && <div className="dashboard-chart-grid">
-            <MiniBarChart title="Kabuuan ng Rehistradong Residente" data={registrationData} />
-            <MiniBarChart title="Kabuuan ng Blotter Reports" data={blotterData} />
+          {user?.role === ROLES.ADMIN && <div className="space-y-6">
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900">Naghihintay na Kumpirmasyon ng Account ({pendingVerifications})</h4>
+                  <p className="mt-0.5 text-xs text-slate-600">Mga bagong rehistradong residente na nangangailangan ng pag-apruba ng Admin.</p>
+                </div>
+                <Link to="/accounts?status=Pending" className="text-xs font-semibold text-bb-blue hover:underline">
+                  Buksan sa User Accounts →
+                </Link>
+              </div>
+              {pendingAccounts.length === 0 ? (
+                <p className="mt-3 rounded-lg bg-white px-3.5 py-3 text-xs text-slate-500">Walang bagong account na naghihintay ng kumpirmasyon.</p>
+              ) : (
+                <div className="mt-3 space-y-2">
+                  {pendingAccounts.slice(0, 5).map((account) => (
+                    <div key={account.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-100 bg-white px-3.5 py-2.5">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-slate-900">{account.name || account.fullName || account.email || 'Bagong Residente'}</p>
+                        <p className="mt-0.5 truncate text-xs text-slate-500">
+                          {[account.phone || account.email, account.address || 'Purok N/A', account.dateRegistered ? `Nagparehistro: ${account.dateRegistered}` : null].filter(Boolean).join(' · ')}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPendingAccountDecision({ account, decision: 'approve' })}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                        >
+                          <Check size={13} /> Aprubahan
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPendingAccountDecision({ account, decision: 'reject' })}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                        >
+                          <X size={13} /> Tanggihan
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  {pendingAccounts.length > 5 && (
+                    <p className="pt-1 text-right text-xs text-slate-500">
+                      May {pendingAccounts.length - 5} pang naghihintay sa <Link to="/accounts?status=Pending" className="font-semibold text-bb-blue hover:underline">User Accounts</Link>.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="dashboard-chart-grid">
+              <MiniBarChart title="Kabuuan ng Rehistradong Residente" data={registrationData} />
+              <MiniBarChart title="Kabuuan ng Blotter Reports" data={blotterData} />
+            </div>
           </div>}
           {user?.role === ROLES.LUPON && <div className="dashboard-chart-grid">
             <MiniBarChart title="Nakatalagang Kaso ayon sa Status" data={luponStatusData} />
@@ -228,6 +287,29 @@ export default function Dashboard() {
           </div>
         </section>}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingAccountDecision)}
+        onClose={() => setPendingAccountDecision(null)}
+        onConfirm={async () => {
+          if (!pendingAccountDecision) return
+          const { account, decision } = pendingAccountDecision
+          if (decision === 'approve') {
+            await confirmPendingAccount({ target: account, updateUser, addAuditEntry, showToast })
+          } else {
+            await rejectPendingAccount({ target: account, updateUser, addAuditEntry, showToast })
+          }
+          setPendingAccountDecision(null)
+        }}
+        title={pendingAccountDecision?.decision === 'approve' ? 'Kumpirmahin at Aprubahan ang Account' : 'Tanggihan ang Rehistrasyon'}
+        message={
+          pendingAccountDecision?.decision === 'approve'
+            ? `Sigurado ka bang gusto mong aprubahan at i-verify ang account ni ${pendingAccountDecision?.account?.name || 'residenteng ito'}? Magiging Active ito.`
+            : `Sigurado ka bang gusto mong tanggihan ang rehistrasyon ni ${pendingAccountDecision?.account?.name || 'residenteng ito'}? Ide-deactivate ang account.`
+        }
+        confirmLabel={pendingAccountDecision?.decision === 'approve' ? 'Aprubahan' : 'Tanggihan'}
+        danger={pendingAccountDecision?.decision === 'reject'}
+      />
     </div>
   )
 }

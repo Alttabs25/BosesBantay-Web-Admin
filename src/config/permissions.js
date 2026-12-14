@@ -65,7 +65,6 @@ export const PERMISSIONS = Object.freeze({
     [ADMIN]: ['create', 'read', 'update', 'delete', 'confirm', 'finalize'],
   },
   userAccounts: {
-    [SECRETARY]: ['read', 'verify'], [CAPTAIN]: ['read', 'approve', 'assignRole'],
     [ADMIN]: ['create', 'read', 'update', 'delete', 'approve', 'assignRole'],
   },
   knowledgeBase: {
