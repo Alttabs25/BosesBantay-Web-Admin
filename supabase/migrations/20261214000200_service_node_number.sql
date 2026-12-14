@@ -2,17 +2,57 @@
 -- Nobody can choose or change it, and a removed computer's number is never reused.
 begin;
 
-alter table public.bb_service_nodes add column node_number bigint;
+alter table public.bb_service_nodes add column if not exists node_number bigint;
 
 update public.bb_service_nodes n set node_number = o.position
-  from (select id, row_number() over (order by created_at, id) as position from public.bb_service_nodes) o
- where o.id = n.id;
+  from (
+    select id,
+           coalesce((select max(node_number) from public.bb_service_nodes), 0)
+           + row_number() over (order by created_at, id) as position
+      from public.bb_service_nodes
+     where node_number is null
+  ) o
+ where o.id = n.id
+   and n.node_number is null;
 
 alter table public.bb_service_nodes alter column node_number set not null;
-alter table public.bb_service_nodes alter column node_number add generated always as identity;
+
+do $$
+begin
+  if exists (
+    select 1
+      from pg_attribute a
+      join pg_class c on c.oid = a.attrelid
+      join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'public'
+       and c.relname = 'bb_service_nodes'
+       and a.attname = 'node_number'
+       and a.attidentity = ''
+       and not a.atthasdef
+  ) then
+    alter table public.bb_service_nodes alter column node_number add generated always as identity;
+  end if;
+end;
+$$;
+
 select setval(pg_get_serial_sequence('public.bb_service_nodes', 'node_number'),
               coalesce((select max(node_number) from public.bb_service_nodes), 0) + 1, false);
-alter table public.bb_service_nodes add constraint bb_service_nodes_node_number_key unique (node_number);
+
+do $$
+begin
+  if not exists (
+    select 1
+      from pg_constraint c
+      join pg_class t on t.oid = c.conrelid
+      join pg_namespace n on n.oid = t.relnamespace
+     where n.nspname = 'public'
+       and t.relname = 'bb_service_nodes'
+       and c.conname = 'bb_service_nodes_node_number_key'
+  ) then
+    alter table public.bb_service_nodes add constraint bb_service_nodes_node_number_key unique (node_number);
+  end if;
+end;
+$$;
 
 create or replace function public.bb__keep_node_number()
 returns trigger language plpgsql set search_path = public, pg_catalog
@@ -25,6 +65,7 @@ begin
 end;
 $$;
 
+drop trigger if exists bb_service_nodes_keep_number on public.bb_service_nodes;
 create trigger bb_service_nodes_keep_number before update on public.bb_service_nodes
   for each row execute function public.bb__keep_node_number();
 
