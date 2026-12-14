@@ -1,4 +1,4 @@
-import { blotterProgress } from '../lib/blotterProgress'
+import { blotterProgress, OUTCOME_TEXT_TONE } from '../lib/blotterProgress'
 import './ServiceComplaintRegistry.css'
 import './BlotterOverview.css'
 import { useLayoutEffect, useRef, useState, useEffect } from 'react'
@@ -68,7 +68,7 @@ export default function BlotterOverview({ reports, allReports, selectedStatus, o
           return <button type="button" key={`${report.sourceTable}:${report.dbId || report.id}`} onClick={() => onOpen(report)} className="service-list-card">
             <div className="service-card-header"><div className="service-card-heading"><span className="service-card-ref">Report no. {report.id}</span><h3>{titleFor(report)}</h3></div><span className="service-status-tag" style={{ '--service-accent': badge.color, '--service-tint': badge.bg, '--service-border': badge.border }}>{badge.label}</span></div>
             <div className="service-card-address"><span>Location</span><p>{location}</p></div>
-            <div className="blotter-card-progress"><div className="blotter-progress-facts"><div className="blotter-stage-row"><span>Stage</span><p>{progress.stage}</p></div>{progress.outcome ? <div className="blotter-stage-row"><span>Outcome</span><p className={progress.outcome === 'CFA recorded' ? 'text-violet-700' : progress.outcome === 'Settled' ? 'text-emerald-700' : ''}>{progress.outcome}</p></div> : ['review','active'].includes(progress.status) ? <div className="blotter-stage-row blotter-next-fact"><span>Next step</span><p>{nextAction(report)}</p></div> : null}</div>{progress.stageKey === 'scheduled' && <time className="blotter-hearing-line">Hearing: {formatHearingDate(report.hearingDate)}</time>}</div>
+            <div className="blotter-card-progress"><div className="blotter-progress-facts"><div className="blotter-stage-row"><span>Stage</span><p>{progress.stage}</p></div>{progress.outcome ? <div className="blotter-stage-row"><span>Outcome</span><p className={OUTCOME_TEXT_TONE[progress.outcome] || ''}>{progress.outcome}</p></div> : ['review','active'].includes(progress.status) ? <div className="blotter-stage-row blotter-next-fact"><span>Next step</span><p>{nextAction(report)}</p></div> : null}</div>{progress.stageKey === 'scheduled' && <time className="blotter-hearing-line">Hearing: {formatHearingDate(report.hearingDate)}</time>}</div>
             <div className="service-card-footer"><div className="service-card-person"><span>Submitted by</span><p>{report.filedBy || 'Not provided'}</p></div><div className="service-card-date"><span>Date submitted</span><time>{submittedDate(report)}</time></div><div className="service-card-open"><span className="service-card-view">View details <ChevronRight size={18} aria-hidden="true" /></span></div></div>
           </button>
         })}

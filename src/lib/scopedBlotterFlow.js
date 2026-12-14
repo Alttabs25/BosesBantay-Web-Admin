@@ -1,5 +1,69 @@
 import { blotterProgress } from './blotterProgress.js'
 export const SIMPLE_STATUS = { Sinuri: 'Pending', Inimbestigahan: 'Investigating', Nareselba: 'Resolved', Spam: 'Spam' }
+export const FINAL_OUTCOMES = [
+  {
+    value: 'settlement',
+    label: 'Settled',
+    help: 'Signed agreement recorded.',
+    prefix: 'Settlement — Nagkaareglo',
+    confirmLabel: 'Nagkaareglo',
+    activeTone: 'border-emerald-400 bg-emerald-50',
+    templates: [
+      ['May pinirmahang kasunduan', 'Nagkaareglo ang magkabilang panig at may pinirmahang kasunduan. Mahahalagang detalye: '],
+      ['Naayos ang hindi pagkakaunawaan', 'Nagkaareglo ang mga panig tungkol sa reklamo. Mga napagkasunduan: '],
+      ['Naitala ang mga obligasyon', 'Nagkaareglo ang mga panig at naitala sa kasunduan ang kanilang mga obligasyon. Mga obligasyon: '],
+    ],
+  },
+  {
+    value: 'cfa',
+    label: 'CFA recorded',
+    help: 'For an already-issued certificate.',
+    prefix: 'Certificate to File Action (CFA) — naisyung sertipikasyon',
+    confirmLabel: 'May naisyung CFA',
+    activeTone: 'border-violet-400 bg-violet-50',
+    templates: [
+      ['Naitala ang naisyung CFA', 'Naitala ang aktuwal na naisyung Certificate to File Action (CFA). Reference at petsa ng pag-isyu: '],
+      ['May opisyal na sertipikasyon', 'May naisyung CFA matapos ang kaukulang opisyal na proseso. Detalye ng sertipikasyon: '],
+    ],
+  },
+  {
+    value: 'unsettled',
+    label: 'Unsettled',
+    help: 'Parties did not reach an agreement.',
+    prefix: 'Unsettled — Hindi naayos',
+    confirmLabel: 'Unsettled (Hindi naayos)',
+    activeTone: 'border-amber-400 bg-amber-50',
+    templates: [
+      ['Hindi nagkaareglo ang mga panig', 'Hindi nagkasundo ang magkabilang panig sa mediation/conciliation. Detalye: '],
+      ['Walang naging kasunduan', 'Walang naisarang kasunduan matapos ang mga pagdinig. Susunod na hakbang: '],
+    ],
+  },
+  {
+    value: 'dismissed',
+    label: 'Dismissed',
+    help: 'Complaint dismissed after review or hearing.',
+    prefix: 'Dismissed — Ibinasura',
+    confirmLabel: 'Dismissed (Ibinasura)',
+    activeTone: 'border-rose-400 bg-rose-50',
+    templates: [
+      ['Ibinasura ang reklamo', 'Ibinasura ang reklamo matapos ang pagsusuri. Batayan: '],
+      ['Walang sapat na batayan', 'Ibinasura ang reklamo dahil walang sapat na batayan o wala sa saklaw ng barangay. Detalye: '],
+    ],
+  },
+  {
+    value: 'withdrawn',
+    label: 'Withdrawn',
+    help: 'Complainant withdrew the complaint.',
+    prefix: 'Withdrawn — Binawi ng nagrereklamo',
+    confirmLabel: 'Withdrawn (Binawi)',
+    activeTone: 'border-slate-400 bg-slate-100',
+    templates: [
+      ['Binawi ng nagrereklamo', 'Kusang binawi ng nagrereklamo ang reklamo. Detalye at petsa ng pagbawi: '],
+      ['May nakasulat na pagbawi', 'Nagsumite ng nakasulat na pagbawi ng reklamo ang nagrereklamo. Reference: '],
+    ],
+  },
+]
+const FINAL_OUTCOME_BY_VALUE = Object.fromEntries(FINAL_OUTCOMES.map((item) => [item.value, item]))
 export function hearingVenue(note = '') {
   return [...note.matchAll(/^Venue: ([^\r\n]+)$/gm)].at(-1)?.[1]?.trim() || ''
 }
@@ -32,7 +96,7 @@ export function validateScopedAction(action, draft, report, now = Date.now(), { 
   }
   if (action === 'past_note' && (!Number.isFinite(Date.parse(draft.date)) || Date.parse(draft.date) > now)) errors.push('Ilagay ang tunay na nakaraang petsa at oras ng pagdinig.')
   if (action === 'finalize') {
-    if (!['settlement', 'cfa'].includes(draft.outcome)) errors.push('Piliin kung Nagkaareglo o may naisyung CFA.')
+    if (!FINAL_OUTCOME_BY_VALUE[draft.outcome]) errors.push('Piliin ang final outcome ng report.')
     if (!draft.note?.trim()) errors.push('Ilagay ang maikling detalye ng huling resulta.')
     if (!draft.confirmed) errors.push('Kumpirmahing aktuwal at nabeberipika ang resultang itinatala.')
   }
@@ -43,6 +107,9 @@ export function scopedPatch(action, draft, report, actor, now = new Date()) {
   const note = [report.hearingNote, `${now.toLocaleString('fil-PH', { timeZone: 'Asia/Manila' })} · ${actor}\n${draft.note.trim()}`].filter(Boolean).join('\n\n')
   if (action === 'schedule') return { hearingDate: new Date(draft.date).toISOString(), hearingNote: `${note}\nVenue: ${(draft.venue || '').trim()}`, hearingCompleted: false }
   if (['note', 'past_note'].includes(action)) return { hearingNote: `${note}\nKalagayan: ${{ held: 'Naganap', postponed: 'Ipinagpaliban', missed: 'Hindi natuloy' }[draft.sessionResult]}`, hearingCompleted: draft.sessionResult === 'held', ...(action === 'past_note' ? { hearingDate: new Date(draft.date).toISOString() } : {}) }
-  if (action === 'finalize') return { status: 'Nareselba', hearingNote: note, outcome: `${draft.outcome === 'settlement' ? 'Settlement — Nagkaareglo' : 'Certificate to File Action (CFA) — naisyung sertipikasyon'}\n${draft.note.trim()}`, hearingCompleted: true }
+  if (action === 'finalize') {
+    const selectedOutcome = FINAL_OUTCOME_BY_VALUE[draft.outcome] || FINAL_OUTCOMES[0]
+    return { status: 'Nareselba', hearingNote: note, outcome: `${selectedOutcome.prefix}\n${draft.note.trim()}`, hearingCompleted: true }
+  }
   throw new Error('Hindi suportadong aksyon.')
 }

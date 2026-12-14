@@ -1,10 +1,29 @@
+export const OUTCOME_TEXT_TONE = {
+  'CFA recorded': 'text-violet-700',
+  Settled: 'text-emerald-700',
+  Unsettled: 'text-amber-700',
+  Dismissed: 'text-rose-700',
+  Withdrawn: 'text-slate-600',
+}
+
+export function classifyOutcome(text = '') {
+  const raw = String(text || '').trim()
+  if (!raw) return 'Not recorded'
+  if (/certificate to file action|\bcfa\b/i.test(raw)) return 'CFA recorded'
+  if (/\bunsettled\b|hindi naayos/i.test(raw)) return 'Unsettled'
+  if (/\bdismiss(?:ed)?\b|ibinasura/i.test(raw)) return 'Dismissed'
+  if (/\bwithdrawn\b|binawi/i.test(raw)) return 'Withdrawn'
+  if (/settlement|\bsettled\b|nagkaareglo|kasunduan/i.test(raw)) return 'Settled'
+  return 'Not recorded'
+}
+
 // One display model for list cards, record details and staff workflow.
 // Existing database status values remain unchanged.
 export function blotterProgress(report) {
   const raw = String(report.status || '').trim().toLowerCase()
   const status = ['sinuri','under review','pending'].includes(raw) ? 'review' : ['inimbestigahan','investigating','in progress'].includes(raw) ? 'active' : ['nareselba','resolved','closed','completed'].includes(raw) ? 'closed' : raw === 'spam' ? 'spam' : 'unknown'
   const outcomeText = String(report.outcome || '').trim().split(/\r?\n/)[0]
-  const outcome = status !== 'closed' ? null : /certificate to file action|\bcfa\b/i.test(outcomeText) ? 'CFA recorded' : /settlement|settled|nagkaareglo|kasunduan/i.test(outcomeText) ? 'Settled' : 'Not recorded'
+  const outcome = status !== 'closed' ? null : classifyOutcome(outcomeText)
   const note = String(report.hearingNote || '')
   const lastResult = [...note.matchAll(/^Kalagayan:\s*(Naganap|Ipinagpaliban|Hindi natuloy)\s*$/gm)].at(-1)
   const freshSchedule = note.lastIndexOf('\nVenue:') > (lastResult?.index ?? -1)

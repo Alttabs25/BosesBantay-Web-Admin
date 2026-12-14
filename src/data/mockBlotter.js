@@ -60,6 +60,9 @@ export const STATUS_META = {
 }
 
 export const OUTCOME_OPTIONS = [
-  'Settlement — pumirma ang magkabilang partido ng kasunduan',
-  'Certificate to File Action (CFA) — nabigo ang mediation, pwede nang idulog sa korte',
+  'Settlement — Nagkaareglo',
+  'Certificate to File Action (CFA) — naisyung sertipikasyon',
+  'Unsettled — Hindi naayos',
+  'Dismissed — Ibinasura',
+  'Withdrawn — Binawi ng nagrereklamo',
 ]
