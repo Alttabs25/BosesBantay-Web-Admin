@@ -4,33 +4,39 @@ begin;
 
 alter table public.bb_service_nodes add column if not exists node_number bigint;
 
-update public.bb_service_nodes n set node_number = o.position
-  from (
-    select id,
-           coalesce((select max(node_number) from public.bb_service_nodes), 0)
-           + row_number() over (order by created_at, id) as position
-      from public.bb_service_nodes
-     where node_number is null
-  ) o
- where o.id = n.id
-   and n.node_number is null;
-
-alter table public.bb_service_nodes alter column node_number set not null;
-
 do $$
+declare
+  v_attidentity "char";
+  v_atthasdef boolean;
 begin
-  if exists (
-    select 1
-      from pg_attribute a
-      join pg_class c on c.oid = a.attrelid
-      join pg_namespace n on n.oid = c.relnamespace
-     where n.nspname = 'public'
-       and c.relname = 'bb_service_nodes'
-       and a.attname = 'node_number'
-       and a.attidentity = ''
-       and not a.atthasdef
-  ) then
-    alter table public.bb_service_nodes alter column node_number add generated always as identity;
+  select a.attidentity, a.atthasdef
+    into v_attidentity, v_atthasdef
+    from pg_attribute a
+    join pg_class c on c.oid = a.attrelid
+    join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public'
+     and c.relname = 'bb_service_nodes'
+     and a.attname = 'node_number';
+
+  if v_attidentity = '' then
+    execute $q$
+      update public.bb_service_nodes n set node_number = o.position
+        from (
+          select id,
+                 coalesce((select max(node_number) from public.bb_service_nodes), 0)
+                 + row_number() over (order by created_at, id) as position
+            from public.bb_service_nodes
+           where node_number is null
+        ) o
+       where o.id = n.id
+         and n.node_number is null
+    $q$;
+
+    alter table public.bb_service_nodes alter column node_number set not null;
+
+    if not v_atthasdef then
+      alter table public.bb_service_nodes alter column node_number add generated always as identity;
+    end if;
   end if;
 end;
 $$;
