@@ -1,13 +1,7 @@
 import ComputersPanel from '../components/ComputersPanel'
-import ServiceControls from '../components/ServiceControls'
 
+// Manages the computers running the BosesBantay Services App. Starting and
+// stopping services happens in that desktop app, not on this page.
 export default function Services() {
-  return (
-    <div>
-      {/* Phase 2: host computers enrolled with one-time codes (works on Vercel). */}
-      <ComputersPanel />
-      {/* Local-only start/stop controls (needs the laptop's local adapter). */}
-      <ServiceControls />
-    </div>
-  )
+  return <ComputersPanel />
 }

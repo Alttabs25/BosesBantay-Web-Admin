@@ -1,34 +1,40 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Check, Copy, KeyRound, Monitor, Plus, RefreshCw, ShieldOff, Trash2 } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import ConfirmDialog from './ConfirmDialog'
+import { Plus } from 'lucide-react'
 import Modal from './Modal'
-import Pill from './Pill'
+import './ComputersPanel.css'
 
 // Phase 2: host computers that serve the Barangay-Bot. Each computer joins with
 // a one-time code and reports its health every ~20 seconds (bb_node_heartbeat).
-const NODE_COLUMNS = 'id,name,status,app_version,models,health,machine,request_count,created_at,last_seen,revoked_at'
+const NODE_COLUMNS = 'id,node_number,name,status,app_version,models,health,machine,request_count,created_at,last_seen,revoked_at'
+
+// The database issues the number; this is the same format the Services App shows.
+const displayId = (number) => number
+  ? `HOST-${String(Math.floor(number / 10000)).padStart(4, '0')}-${String(number % 10000).padStart(4, '0')}`
+  : 'Not assigned'
 const ONLINE_WINDOW_MS = 60_000
-const REFRESH_MS = 15_000
+const REFRESH_MS = 3_000
 const SERVICE_LABELS = { gateway: 'Gateway', whisper: 'Whisper', ollama: 'Ollama' }
+const TABS = [['computers', 'Computers'], ['connection', 'Connection settings']]
 
 function relativeTime(value) {
-  if (!value) return 'never'
+  if (!value) return 'Never'
   const seconds = Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 1000))
-  if (seconds < 60) return `${seconds}s ago`
-  if (seconds < 3600) return `${Math.round(seconds / 60)} min ago`
-  if (seconds < 86400) return `${Math.round(seconds / 3600)} h ago`
+  if (seconds < 60) return `${seconds} ${seconds === 1 ? 'second' : 'seconds'} ago`
+  if (seconds < 3600) return `${Math.round(seconds / 60)} ${Math.round(seconds / 60) === 1 ? 'minute' : 'minutes'} ago`
+  if (seconds < 86400) return `${Math.round(seconds / 3600)} ${Math.round(seconds / 3600) === 1 ? 'hour' : 'hours'} ago`
   return new Date(value).toLocaleString()
 }
 
 // Phase 3: whether this computer is currently answering on the shared public address.
 const POOL_LABELS = {
-  serving: 'Serving residents on the shared address',
-  joined: 'Just joined the shared address',
-  waiting: 'Not serving yet: waiting for the Chatbot API and Ollama',
-  left: 'Not serving: left the shared address until its services recover',
-  paused: 'Not serving: tunnel stopped on that computer',
-  error: 'Not serving: could not join the shared address',
+  serving: 'Serving residents through the public address.',
+  joined: 'Recently connected to the public address.',
+  waiting: 'Not yet serving. Awaiting the Chatbot API and Ollama.',
+  left: 'Not serving. Disconnected from the public address until its services recover.',
+  paused: 'Not serving. The tunnel on this computer has stopped.',
+  error: 'Not serving. Unable to connect to the public address.',
 }
 
 function nodeState(node) {
@@ -50,9 +56,9 @@ function friendlyError(error) {
     return 'Only a System Administrator can manage host computers.'
   }
   if (/bb_service_nodes|bb_admin_gateway_config|does not exist|schema cache/i.test(message)) {
-    return 'The host computer tables are not set up yet. Apply migration 20261213000400_service_nodes.sql first.'
+    return 'The host computer records have not been set up. Please apply migration 20261213000400_service_nodes.sql.'
   }
-  return message || 'Something went wrong. Please try again.'
+  return message || 'An unexpected error occurred. Please try again.'
 }
 
 export default function ComputersPanel() {
@@ -60,6 +66,9 @@ export default function ComputersPanel() {
   const [config, setConfig] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [addError, setAddError] = useState('')
+  const [tab, setTab] = useState('computers')
   const [addOpen, setAddOpen] = useState(false)
   const [newName, setNewName] = useState('')
   const [issued, setIssued] = useState(null)
@@ -67,6 +76,14 @@ export default function ComputersPanel() {
   const [copied, setCopied] = useState(false)
   const [confirm, setConfirm] = useState(null)
   const [gatewayDraft, setGatewayDraft] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [selectedId, setSelectedId] = useState(null)
+  const [rename, setRename] = useState(null)
+  const [renameError, setRenameError] = useState('')
+  const [renaming, setRenaming] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [addressError, setAddressError] = useState('')
+  const [addressCopied, setAddressCopied] = useState(false)
   const [gatewayNotice, setGatewayNotice] = useState('')
   const mounted = useRef(true)
 
@@ -81,7 +98,6 @@ export default function ComputersPanel() {
     if (!nodeResult.error) setNodes(nodeResult.data || [])
     if (!configResult.error) {
       setConfig(configResult.data || {})
-      setGatewayDraft((draft) => draft || configResult.data?.gateway_url || '')
     }
     setLoading(false)
   }, [])
@@ -97,15 +113,16 @@ export default function ComputersPanel() {
     event.preventDefault()
     if (!newName.trim()) return
     setBusy(true)
+    setAddError('')
     const { data, error: rpcError } = await supabase.rpc('bb_node_create_enrollment_code', { p_node_name: newName.trim() })
     setBusy(false)
-    if (rpcError) { setError(friendlyError(rpcError)); return }
+    if (rpcError) { setAddError(friendlyError(rpcError)); return }
     const row = Array.isArray(data) ? data[0] : data
     setIssued({ code: row?.code, expiresAt: row?.expires_at, name: newName.trim() })
   }
 
   const closeAdd = () => {
-    setAddOpen(false); setIssued(null); setNewName(''); setCopied(false)
+    setAddOpen(false); setIssued(null); setNewName(''); setCopied(false); setAddError('')
   }
 
   const copyCode = async () => {
@@ -117,124 +134,264 @@ export default function ComputersPanel() {
     const fn = confirm.kind === 'revoke' ? 'bb_node_revoke' : 'bb_node_remove'
     const { error: rpcError } = await supabase.rpc(fn, { p_node_id: confirm.node.id })
     setConfirm(null)
-    if (rpcError) setError(friendlyError(rpcError))
+    setActionError(rpcError ? friendlyError(rpcError) : '')
     load()
   }
+
+  const saveName = async (event) => {
+    event.preventDefault()
+    const name = rename.name.trim()
+    if (!name) return
+    setRenaming(true)
+    setRenameError('')
+    const { error: rpcError } = await supabase.rpc('bb_node_rename', { p_node_id: rename.id, p_name: name })
+    if (rpcError) {
+      setRenameError(/bb_node_rename/.test(rpcError.message || '')
+        ? 'Renaming has not been set up in the database. Please apply migration 20261214000100_rename_service_node.sql.'
+        : friendlyError(rpcError))
+    } else {
+      await load()
+      setRename(null)
+    }
+    setRenaming(false)
+  }
+
+  const address = config?.gateway_url || ''
+  const nextAddress = gatewayDraft.trim()
+  const addressProblem = nextAddress && !/^https:\/\/[^\s/]+\.[^\s]+$/i.test(nextAddress)
+    ? 'Please enter a complete address beginning with https://'
+    : ''
+  const canSave = Boolean(nextAddress) && !addressProblem && nextAddress !== address
+
+  const startEditing = () => { setGatewayDraft(address); setGatewayNotice(''); setAddressError(''); setEditing(true) }
+  const stopEditing = () => setEditing(false)
+  const stopRename = () => { setRename(null); setRenameError('') }
 
   const saveGateway = async (event) => {
     event.preventDefault()
-    setGatewayNotice('')
-    const { data, error: rpcError } = await supabase.rpc('bb_set_gateway_config', {
-      p_gateway_url: gatewayDraft.trim(),
+    if (!canSave) return
+    setSaving(true)
+    setAddressError('')
+    const { error: rpcError } = await supabase.rpc('bb_set_gateway_config', {
+      p_gateway_url: nextAddress,
       p_expected_models: config?.expected_models || null,
     })
-    if (rpcError) { setGatewayNotice(friendlyError(rpcError)); return }
-    setGatewayDraft(data?.gateway_url || gatewayDraft.trim())
-    setGatewayNotice('Saved. Host computers pick this up the next time their services start.')
-    load()
+    if (rpcError) {
+      setAddressError(friendlyError(rpcError))
+    } else {
+      await load()
+      setEditing(false)
+      setGatewayNotice('The address has been saved. Host computers will apply it the next time their services start.')
+    }
+    setSaving(false)
   }
 
-  const active = nodes.filter((node) => node.status === 'active')
-  const online = active.filter((node) => nodeState(node).label !== 'Offline')
+  const copyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(address)
+      setAddressCopied(true)
+      setTimeout(() => setAddressCopied(false), 2000)
+    } catch { setGatewayNotice('The address could not be copied. Please select and copy it manually.') }
+  }
+
+  // Left and right arrows move between the two tabs.
+  const moveTab = (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    event.preventDefault()
+    const next = tab === 'computers' ? 'connection' : 'computers'
+    setTab(next)
+    document.getElementById(`hosts-tab-${next}`)?.focus()
+  }
+
+  // Show the chosen computer, otherwise the first one that is reporting.
+  const node = nodes.find((item) => item.id === selectedId)
+    || nodes.find((item) => nodeState(item).label === 'Online')
+    || nodes[0]
+  const state = node ? nodeState(node) : null
+  const live = state?.label === 'Online' || state?.label === 'Degraded'
+  const installed = node?.models?.installed || []
+  const missing = node?.status === 'active' ? modelMismatch(node, config?.expected_models) : []
+  const pool = live ? node.health?.pool : null
+  const problem = !node ? ''
+    : missing.length > 0 ? `Missing models: ${missing.join(', ')}. This computer should not serve residents until they are installed.`
+    : state.label === 'Offline' ? 'This computer is not reporting. Please keep it powered on with the BosesBantay Services App open.'
+    : state.label === 'Revoked' ? 'Access has been revoked. This computer no longer serves residents.'
+    : state.label === 'Degraded' ? POOL_LABELS[pool] || 'Some services are unavailable. Please start them in the Services App on this computer.'
+    : ''
 
   return (
-    <section className="mb-6 rounded-2xl border border-gray-200 bg-white p-5 shadow-xs">
-      <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Host computers</p>
-          <h2 className="text-lg font-bold text-gray-900">Computers serving the Barangay-Bot</h2>
-          <p className="mt-1 text-sm text-gray-600">
-            {loading ? 'Checking…' : `${online.length} of ${active.length} active computer${active.length === 1 ? '' : 's'} online · refreshes every 15 seconds`}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <button type="button" onClick={load} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer">
-            <RefreshCw size={14} /> Refresh
-          </button>
-          <button type="button" onClick={() => setAddOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-[#214b9a] px-3 py-2 text-sm font-semibold text-white hover:opacity-90 cursor-pointer">
-            <Plus size={14} /> Add computer
-          </button>
-        </div>
-      </header>
+    <div className="hosts">
+      {(actionError || error) && <p role="alert" className="hosts-error">{actionError || error}</p>}
 
-      {error && <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-
-      <div className="mb-5 grid gap-3 md:grid-cols-2">
-        <form onSubmit={saveGateway} className="rounded-xl border border-gray-200 p-4">
-          <label htmlFor="gateway-url" className="text-sm font-semibold text-gray-800">Public gateway address</label>
-          <p className="mb-2 text-xs text-gray-500">The shared Ngrok address all host computers serve (for example https://name.ngrok-free.dev).</p>
-          <div className="flex gap-2">
-            <input id="gateway-url" value={gatewayDraft} onChange={(event) => setGatewayDraft(event.target.value)} placeholder="https://name.ngrok-free.dev" className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-            <button type="submit" className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer">Save</button>
+      {/* Same header pattern as the Blotter Reports list. */}
+      <div className="flex flex-col gap-3 border-b border-gray-200 pb-3 sm:flex-row sm:items-center sm:justify-between">
+        <h2 className="shrink-0 text-sm font-semibold text-gray-700">Host computers</h2>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
+          <div role="tablist" aria-label="Services App management" className="hosts-tabs" onKeyDown={moveTab}>
+            {TABS.map(([id, label]) => (
+              <button key={id} type="button" role="tab" id={`hosts-tab-${id}`} aria-selected={tab === id} aria-controls={`hosts-panel-${id}`} tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>{label}</button>
+            ))}
           </div>
-          {gatewayNotice && <p className="mt-2 text-xs text-gray-600">{gatewayNotice}</p>}
-        </form>
-        <div className="rounded-xl border border-gray-200 p-4">
-          <p className="flex items-center gap-2 text-sm font-semibold text-gray-800"><KeyRound size={15} /> Ngrok token</p>
-          {config?.ngrok_token_stored
-            ? <p className="mt-2 text-sm text-gray-600"><Pill color="green">Stored in Supabase Vault</Pill> Approved computers receive it automatically.</p>
-            : <p className="mt-2 text-sm text-gray-600"><Pill color="orange">Not stored yet</Pill> In the Supabase dashboard open <strong>Vault</strong> and add a secret named <code>bb_ngrok_authtoken</code> with the barangay Ngrok token. Never paste it anywhere else.</p>}
+          <button type="button" onClick={() => setAddOpen(true)} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-bb-blue px-3 py-2 text-sm font-semibold text-white hover:bg-bb-blue-dark"><Plus size={16} aria-hidden="true" /> Add computer</button>
         </div>
       </div>
 
-      {!loading && nodes.length === 0 && !error && (
-        <div className="rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-600">
-          <Monitor className="mx-auto mb-2 text-gray-400" size={24} />
-          No computers yet. Click <strong>Add computer</strong>, then enter the code in the BosesBantay Services App on that computer (Setup &gt; This computer).
-        </div>
-      )}
+      <section role="tabpanel" id="hosts-panel-computers" aria-labelledby="hosts-tab-computers" hidden={tab !== 'computers'}>
+        <div className="hosts-card">
+          {loading && <p className="hosts-empty">Checking…</p>}
+          {!loading && nodes.length === 0 && !error && (
+            <p className="hosts-empty">No computers have been registered. Select <strong>Add computer</strong>, then enter the code in the BosesBantay Services App on that computer under Setup &gt; This computer.</p>
+          )}
 
-      <ul className="space-y-2">
-        {nodes.map((node) => {
-          const state = nodeState(node)
-          const offlineServices = Object.entries(node.health || {}).filter(([key, value]) => SERVICE_LABELS[key] && value !== 'online').map(([key]) => SERVICE_LABELS[key])
-          const missing = node.status === 'active' ? modelMismatch(node, config?.expected_models) : []
-          return (
-            <li key={node.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 px-4 py-3">
-              <div className="min-w-0">
-                <p className="flex items-center gap-2 font-semibold text-gray-900"><Monitor size={15} className="text-gray-400" /> {node.name}</p>
-                <p className="mt-0.5 text-xs text-gray-500">
-                  Last check-in {relativeTime(node.last_seen)}
-                  {node.machine?.os ? ` · ${node.machine.os}` : ''}
-                  {node.app_version ? ` · app ${node.app_version}` : ''}
-                </p>
-                {state.label === 'Degraded' && offlineServices.length > 0 && <p className="mt-1 text-xs text-amber-700">Offline: {offlineServices.join(', ')}</p>}
-                {state.label !== 'Offline' && state.label !== 'Revoked' && POOL_LABELS[node.health?.pool] && <p className={`mt-1 text-xs ${['serving', 'joined'].includes(node.health.pool) ? 'text-emerald-700' : 'text-gray-500'}`}>{POOL_LABELS[node.health.pool]}</p>}
-                {missing.length > 0 && <p className="mt-1 text-xs text-amber-700">Missing models: {missing.join(', ')}. This computer should not serve residents until they are installed.</p>}
+          {node && (
+            <div className="hosts-split">
+              <div className="hosts-side">
+                <h4 id="hosts-list-title">Computers</h4>
+                <ul className="hosts-list" aria-labelledby="hosts-list-title">
+                {nodes.map((item) => {
+                  const itemState = nodeState(item)
+                  return (
+                    <li key={item.id}>
+                      <button type="button" aria-pressed={item.id === node.id} onClick={() => { setSelectedId(item.id); setRename(null); setRenameError('') }} className="hosts-item">
+                        <span className="hosts-item-text">
+                          <span className="hosts-item-name">{item.name}</span>
+                          <span className="hosts-item-meta">Last seen {relativeTime(item.last_seen).toLowerCase()}</span>
+                        </span>
+                        <span className={`hosts-state ${itemState.color}`}><i aria-hidden="true" />{itemState.label}</span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
               </div>
-              <div className="flex items-center gap-2">
-                <Pill color={state.color}>{state.label}</Pill>
-                {node.status === 'active'
-                  ? <button type="button" onClick={() => setConfirm({ kind: 'revoke', node })} className="inline-flex items-center gap-1 rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"><ShieldOff size={13} /> Revoke</button>
-                  : <button type="button" onClick={() => setConfirm({ kind: 'remove', node })} className="inline-flex items-center gap-1 rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer"><Trash2 size={13} /> Remove</button>}
-              </div>
-            </li>
-          )
-        })}
-      </ul>
 
-      <Modal open={addOpen} onClose={closeAdd} title="Add a host computer">
-        {!issued ? (
-          <form onSubmit={createCode} className="space-y-4">
-            <div>
-              <label htmlFor="node-name" className="text-sm font-semibold text-gray-800">Computer name</label>
-              <input id="node-name" autoFocus value={newName} maxLength={60} onChange={(event) => setNewName(event.target.value)} placeholder="Barangay Hall PC" className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-              <p className="mt-1 text-xs text-gray-500">Only approve computers the barangay controls. They will process residents' chats and voice recordings.</p>
+              <div className="hosts-detail">
+                <div className="hosts-detail-head">
+                  <div className="hosts-title">
+                    <div className="hosts-title-line">
+                      <h3 title={node.name}>{node.name}</h3>
+                      <span className={`hosts-badge ${state.color}`}><i aria-hidden="true" />{state.label}</span>
+                    </div>
+                    <p className="hosts-id">ID <span>{displayId(node.node_number)}</span></p>
+                    {problem && <p className="hosts-summary">{problem}</p>}
+                  </div>
+                  <button type="button" onClick={() => { setRename({ id: node.id, name: node.name, was: node.name }); setRenameError('') }} className="hosts-head-btn">Rename</button>
+                </div>
+
+                <ul className="hosts-status" aria-label="Services">
+                  {Object.entries(SERVICE_LABELS).map(([key, label]) => {
+                    const running = node.health?.[key] === 'online'
+                    const tone = !live ? 'gray' : running ? 'green' : 'orange'
+                    return (
+                      <li key={key} className={tone}>
+                        <div>
+                          <span className="hosts-term">{label}</span>
+                          <span className={`hosts-state ${tone}`}><i aria-hidden="true" />{!live ? 'Unknown' : running ? 'Running' : 'Stopped'}</span>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+
+                <div className="hosts-columns">
+                  <section>
+                    <h4>Activity</h4>
+                    <dl>
+                      <div><dt>Last check-in</dt><dd>{relativeTime(node.last_seen)}</dd></div>
+                      <div><dt>Requests handled</dt><dd>{node.request_count ?? 0}</dd></div>
+                      <div><dt>Added</dt><dd>{node.created_at ? new Date(node.created_at).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) : 'Not reported'}</dd></div>
+                    </dl>
+                  </section>
+                  <section>
+                    <h4>Device</h4>
+                    <dl>
+                      <div><dt>System</dt><dd>{node.machine?.os || 'Not reported'}</dd></div>
+                      <div><dt>App version</dt><dd>{node.app_version || 'Not reported'}</dd></div>
+                      <div><dt>AI models</dt><dd>{installed.length > 0 ? installed.join(', ') : 'Not reported'}</dd></div>
+                    </dl>
+                  </section>
+                </div>
+
+                <div className="hosts-access">
+                  <p className="hosts-sub">{node.status === 'active' ? 'Revoking access stops this computer from serving residents. A new code is required to restore it.' : 'Access has been revoked. This computer may be removed from the list.'}</p>
+                  {node.status === 'active'
+                    ? <button type="button" onClick={() => setConfirm({ kind: 'revoke', node })} className="hosts-btn hosts-danger">Revoke access</button>
+                    : <button type="button" onClick={() => setConfirm({ kind: 'remove', node })} className="hosts-btn hosts-danger">Remove</button>}
+                </div>
+              </div>
             </div>
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={closeAdd} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 cursor-pointer">Cancel</button>
-              <button type="submit" disabled={busy || !newName.trim()} className="rounded-lg bg-[#214b9a] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 cursor-pointer">{busy ? 'Creating…' : 'Create code'}</button>
+          )}
+        </div>
+      </section>
+
+      <section role="tabpanel" id="hosts-panel-connection" aria-labelledby="hosts-tab-connection" hidden={tab !== 'connection'}>
+        {gatewayNotice && <p className="hosts-intro" role="status">{gatewayNotice}</p>}
+        <article className="hosts-gateway">
+          <div className="hosts-gateway-label">
+            <h3>Public gateway address</h3>
+            <p className="hosts-gateway-sub">The official public address used by the mobile application and all host computers.</p>
+          </div>
+          <div className="hosts-gateway-bar">
+            <p className="hosts-gateway-url">
+              {loading ? 'Checking…' : !config ? 'Could not load' : !address ? 'Not set yet'
+                : address.startsWith('https://') ? <><span>https://</span>{address.slice(8)}</> : address}
+            </p>
+            <div className="hosts-gateway-actions">
+              <button type="button" onClick={copyAddress} disabled={!address} className="hosts-gateway-copy">{addressCopied ? 'Copied' : 'Copy'}</button>
+              <button type="button" onClick={startEditing} disabled={!config} className="hosts-gateway-edit">{address ? 'Edit' : 'Set'}</button>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <Modal open={editing} onClose={stopEditing} title="Edit gateway address" maxWidth="max-w-md">
+        <form onSubmit={saveGateway}>
+          <label htmlFor="gateway-url" className="hosts-label">Public gateway address</label>
+          <input id="gateway-url" autoFocus value={gatewayDraft} onChange={(event) => setGatewayDraft(event.target.value)} placeholder="https://name.ngrok-free.dev" className="hosts-input" aria-invalid={Boolean(addressProblem)} aria-describedby="gateway-help" />
+          <p id="gateway-help" role={addressProblem || addressError ? 'alert' : undefined} className={`hosts-help ${addressProblem || addressError ? 'bad' : ''}`}>{addressProblem || addressError || 'The address must begin with https://'}</p>
+          <p className="hosts-warning">This change applies to all host computers the next time their services start. The mobile application must use the same address.</p>
+          <div className="hosts-footer">
+            <button type="button" onClick={stopEditing} className="hosts-btn">Cancel</button>
+            <button type="submit" disabled={saving || !canSave} className="hosts-btn hosts-btn-primary">{saving ? 'Saving…' : 'Change address'}</button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={Boolean(rename)} onClose={stopRename} title="Rename computer" maxWidth="max-w-md">
+        {rename && (
+          <form onSubmit={saveName}>
+            <label htmlFor="node-rename" className="hosts-label">Computer name</label>
+            <input id="node-rename" autoFocus maxLength={60} value={rename.name} onChange={(event) => setRename({ ...rename, name: event.target.value })} className="hosts-input" />
+            <p role={renameError ? 'alert' : undefined} className={`hosts-help ${renameError ? 'bad' : ''}`}>{renameError || 'A maximum of 60 characters is allowed.'}</p>
+            <div className="hosts-footer">
+              <button type="button" onClick={stopRename} className="hosts-btn">Cancel</button>
+              <button type="submit" disabled={renaming || !rename.name.trim() || rename.name.trim() === rename.was} className="hosts-btn hosts-btn-primary">{renaming ? 'Saving…' : 'Save name'}</button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      <Modal open={addOpen} onClose={closeAdd} title={issued ? 'Enrollment code' : 'Add a host computer'} maxWidth="max-w-md">
+        {!issued ? (
+          <form onSubmit={createCode}>
+            <label htmlFor="node-name" className="hosts-label">Computer name</label>
+            <input id="node-name" autoFocus value={newName} maxLength={60} onChange={(event) => setNewName(event.target.value)} placeholder="Barangay Hall PC" className="hosts-input" />
+            <p className="hosts-help">Register only computers controlled by the barangay, as they process residents’ conversations and voice recordings.</p>
+            {addError && <p role="alert" className="hosts-help bad">{addError}</p>}
+            <div className="hosts-footer">
+              <button type="button" onClick={closeAdd} className="hosts-btn">Cancel</button>
+              <button type="submit" disabled={busy || !newName.trim()} className="hosts-btn hosts-btn-primary">{busy ? 'Creating…' : 'Create code'}</button>
             </div>
           </form>
         ) : (
-          <div className="space-y-4">
-            <p className="text-sm text-gray-600">On <strong>{issued.name}</strong>, open the BosesBantay Services App, go to <strong>Setup &gt; This computer</strong>, and enter:</p>
-            <div className="flex items-center justify-between rounded-xl border border-gray-200 bg-gray-50 px-4 py-3">
-              <span className="font-mono text-2xl font-bold tracking-widest text-gray-900">{issued.code}</span>
-              <button type="button" onClick={copyCode} className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 cursor-pointer">{copied ? <Check size={13} /> : <Copy size={13} />}{copied ? 'Copied' : 'Copy'}</button>
+          <div>
+            <p className="hosts-help">On <strong>{issued.name}</strong>, open the BosesBantay Services App, proceed to <strong>Setup &gt; This computer</strong>, and enter the following code:</p>
+            <p className="hosts-code">{issued.code}</p>
+            <p className="hosts-help">This code may be used once and expires {issued.expiresAt ? new Date(issued.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'in 15 minutes'}. It will not be displayed again.</p>
+            <div className="hosts-footer">
+              <button type="button" onClick={copyCode} className="hosts-btn hosts-btn-fixed"><span aria-live="polite">{copied ? 'Copied' : 'Copy code'}</span></button>
+              <button type="button" onClick={closeAdd} className="hosts-btn hosts-btn-primary">Done</button>
             </div>
-            <p className="text-xs text-gray-500">Works once and expires {issued.expiresAt ? new Date(issued.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'in 15 minutes'}. It will not be shown again.</p>
-            <div className="flex justify-end"><button type="button" onClick={closeAdd} className="rounded-lg bg-[#214b9a] px-4 py-2 text-sm font-semibold text-white cursor-pointer">Done</button></div>
           </div>
         )}
       </Modal>
@@ -245,11 +402,11 @@ export default function ComputersPanel() {
         onConfirm={runConfirmed}
         title={confirm?.kind === 'revoke' ? 'Revoke this computer?' : 'Remove this computer?'}
         message={confirm?.kind === 'revoke'
-          ? `${confirm?.node.name} will stop receiving the Ngrok token and drop out of the pool within about 20 seconds. To use it again it must be enrolled with a new code. If you think the computer was stolen or misused, also create a new Ngrok token and replace bb_ngrok_authtoken in Supabase Vault.`
-          : `${confirm?.node.name} will be removed from this list.`}
+          ? `${confirm?.node.name} will no longer receive the Ngrok token and will be removed from service within approximately 20 seconds. A new code is required to enroll it again. If the computer may have been stolen or misused, please also generate a new Ngrok token and replace bb_ngrok_authtoken in Supabase Vault.`
+          : `${confirm?.node.name} will be permanently removed from this list.`}
         confirmLabel={confirm?.kind === 'revoke' ? 'Revoke' : 'Remove'}
         cancelLabel="Cancel"
       />
-    </section>
+    </div>
   )
 }
