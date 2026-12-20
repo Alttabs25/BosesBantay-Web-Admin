@@ -50,13 +50,20 @@ def handle(path, payload, database, models):
             raise KbError(400, 'Choose a version.')
         sections = database.table('kb_sections').select('id,ord,heading,content,context_header,summary,is_boilerplate,page_start').eq('version_id', version_id).order('ord').execute().data
         cards = database.table('kb_cards').select('id,section_id,service_name,fee_amount,fee_note,office_hours,processing_time,requirements,steps,office,status').eq('version_id', version_id).execute().data
-        return 200, {'sections': sections, 'cards': cards}
+        tagalog = database.table('kb_search_units').select('id,section_id,content,is_live').eq('version_id', version_id) \
+            .eq('kind', 'summary').eq('language', 'tl').execute().data
+        report = (database.table('kb_document_versions').select('parse_report').eq('id', version_id).limit(1).execute().data or [{}])[0].get('parse_report') or {}
+        return 200, {'sections': sections, 'cards': cards, 'tagalog': tagalog, 'tagalog_warnings': report.get('tagalog') or {}}
     if path == '/kb/card':
         card_id, approve = payload.get('card_id'), payload.get('approve')
         if not isinstance(card_id, str) or not isinstance(approve, bool):
             raise KbError(400, 'Choose a card and a decision.')
         database.table('kb_cards').update({'status': 'approved' if approve else 'retired'}).eq('id', card_id).execute()
         return 200, {'card_id': card_id, 'status': 'approved' if approve else 'retired'}
+    if path == '/kb/tagalog':
+        return _tagalog_edit(payload, database, models)
+    if path == '/kb/tagalog-fill':
+        return _tagalog_fill(payload, database, models)
     if path == '/kb/publish':
         if not isinstance(payload.get('version_id'), str):
             raise KbError(400, 'Choose a version.')
@@ -104,3 +111,70 @@ def handle(path, payload, database, models):
         database.table('kb_documents').update({'status': 'published' if live else 'archived'}).eq('id', doc_id).execute()
         return 200, {'document_id': doc_id, 'status': 'published' if live else 'archived'}
     raise KbError(404, 'Unknown knowledge base action.')
+
+
+def _version(database, version_id):
+    rows = database.table('kb_document_versions').select('id,document_id,status,parse_report').eq('id', version_id).limit(1).execute().data
+    if not rows:
+        raise KbError(404, 'That version was not found.')
+    return rows[0]
+
+
+def _tagalog_edit(payload, database, models):
+    """Save staff wording for a section's Tagalog summary and decide whether residents may see it."""
+    from ingestion.verify import check_tagalog
+    from ingestion.index_local import embed, PREFIX_DOC
+    unit_id, text, approve = payload.get('unit_id'), payload.get('text'), payload.get('approve')
+    if not isinstance(unit_id, str) or not isinstance(approve, bool) or not isinstance(text, str) or not text.strip() or len(text) > 600:
+        raise KbError(400, 'Write the Tagalog summary (up to 600 characters) and choose approve or hide.')
+    units = database.table('kb_search_units').select('id,section_id,version_id,content').eq('id', unit_id).limit(1).execute().data
+    if not units:
+        raise KbError(404, 'That summary was not found.')
+    unit = units[0]
+    section = database.table('kb_sections').select('content,summary').eq('id', unit['section_id']).limit(1).execute().data[0]
+    clean, warnings = check_tagalog(text, section['content'], section.get('summary') or '')
+    if not clean:
+        raise KbError(422, warnings[0] if warnings else 'This summary cannot be used.')
+    change = {'is_live': approve and _version(database, unit['version_id'])['status'] == 'published'}
+    if clean != unit['content']:
+        change.update(content=clean, embedding=[float(x) for x in embed(models, [clean], PREFIX_DOC)[0]])
+    database.table('kb_search_units').update(change).eq('id', unit_id).execute()
+    return 200, {'unit_id': unit_id, 'is_live': change['is_live'], 'warnings': warnings}
+
+
+def _tagalog_fill(payload, database, models):
+    """Write Tagalog summaries for sections of an older upload that have none. They stay hidden until staff approve each one."""
+    import uuid
+    from ingestion import enrich
+    from ingestion.index_local import embed, PREFIX_DOC
+    version_id = payload.get('version_id')
+    if not isinstance(version_id, str):
+        raise KbError(400, 'Choose a version.')
+    version = _version(database, version_id)
+    title = (database.table('kb_documents').select('title').eq('id', version['document_id']).limit(1).execute().data or [{}])[0].get('title', '')
+    sections = database.table('kb_sections').select('id,heading,content,summary,is_boilerplate,search_weight').eq('version_id', version_id).execute().data
+    done = {u['section_id'] for u in database.table('kb_search_units').select('section_id').eq('version_id', version_id)
+            .eq('kind', 'summary').eq('language', 'tl').execute().data}
+    report = dict(version.get('parse_report') or {})
+    warnings = dict(report.get('tagalog') or {})
+    rows, texts = [], []
+    for section in sections:
+        if section['is_boilerplate'] or section['id'] in done:
+            continue
+        try:
+            text, notes = enrich.tagalog_summary(section, models, title, section.get('summary') or '')
+        except Exception:
+            text, notes = '', ['The AI could not write this one; try again later.']
+        if notes:
+            warnings[section['id']] = notes
+        if text:
+            rows.append({'id': str(uuid.uuid4()), 'section_id': section['id'], 'version_id': version_id, 'kind': 'summary', 'language': 'tl',
+                         'content': text, 'search_weight': section.get('search_weight') or 1.0, 'is_live': False})
+            texts.append(text)
+    if rows:
+        for row, vector in zip(rows, embed(models, texts, PREFIX_DOC)):
+            row['embedding'] = [float(x) for x in vector]
+        database.table('kb_search_units').insert(rows).execute()
+    report['tagalog'] = warnings
+    database.table('kb_document_versions').update({'parse_report': report}).eq('id', version_id).execute()
+    return 200, {'written': len(rows), 'flagged': len(warnings)}

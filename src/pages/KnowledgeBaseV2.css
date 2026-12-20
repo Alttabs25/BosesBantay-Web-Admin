@@ -28,3 +28,8 @@
 .kb2-try-hit { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: #f5f7fc; }
 .kb2-try-hit p { margin: 6px 0 0; font-size: 13px; color: #44506b; white-space: pre-wrap; }
 .kb2-try-hit .kb2-pill { margin-left: 8px; }
+
+.kb2-tl { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: #f5f7fc; }
+.kb2-tl-head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+.kb2-tl textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #c9d3e6; border-radius: 8px; font: inherit; resize: vertical; }
+.kb2-tl-fill { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin: 0 0 12px; }

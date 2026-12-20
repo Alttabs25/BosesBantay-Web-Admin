@@ -11,10 +11,38 @@ const STATUS_LABEL = { processing: 'Processing', ready: 'Ready to review', publi
 const when = value => value ? new Date(value).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) : ''
 const money = card => card.fee_note || (card.fee_amount != null ? `PHP ${card.fee_amount}` : '')
 
+function TagalogSummary({ unit, warnings, version, canApprove, onSaved }) {
+  const { showToast } = useToast()
+  const [text, setText] = useState(unit.content)
+  const [busy, setBusy] = useState(false)
+  const draftVersion = version.status !== 'published'
+  async function save(approve) {
+    setBusy(true)
+    try {
+      const r = await documentRequest('/kb/tagalog', { unit_id: unit.id, text, approve })
+      showToast(approve ? (r.is_live ? 'Tagalog summary approved and live' : 'Saved; it goes live when you publish this version') : 'Hidden from residents', 'success')
+      onSaved()
+    } catch (e) { showToast(e.message, 'error') } finally { setBusy(false) }
+  }
+  const state = draftVersion ? 'goes live with this version' : unit.is_live ? 'live' : 'waiting for approval'
+  return <div className="kb2-tl">
+    <div className="kb2-tl-head"><strong>Tagalog summary</strong> <span className={`kb2-pill is-${unit.is_live ? 'published' : 'draft'}`}>{state}</span></div>
+    {(warnings || []).map((w, i) => <div key={i} className="kb2-warn">{w}</div>)}
+    {canApprove ? <>
+      <textarea value={text} maxLength={600} rows={3} onChange={e => setText(e.target.value)} aria-label="Tagalog summary" />
+      <div className="kb2-actions">
+        <button type="button" className="kb2-btn" disabled={busy || !text.trim()} onClick={() => save(true)}>{draftVersion ? 'Save' : 'Save and approve'}</button>
+        {!draftVersion && unit.is_live && <button type="button" className="kb2-btn is-quiet" disabled={busy} onClick={() => save(false)}>Hide</button>}
+      </div>
+    </> : <p className="kb2-text">{unit.content}</p>}
+  </div>
+}
+
 function Review({ version, canApprove, onChanged }) {
   const { showToast } = useToast()
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
+  const [filling, setFilling] = useState(false)
   const load = useCallback(() => documentRequest('/kb/review', { version_id: version.id }).then(setData).catch(e => setError(e.message)), [version.id])
   useEffect(() => { load() }, [load])
   async function decide(card, approve) {
@@ -24,6 +52,13 @@ function Review({ version, canApprove, onChanged }) {
   if (error) return <p className="kb2-error">{error}</p>
   if (!data) return <p className="kb2-muted">Loading sections…</p>
   const headingOf = id => data.sections.find(s => s.id === id)?.heading
+  const tagalogOf = id => (data.tagalog || []).find(u => u.section_id === id)
+  const missingTagalog = data.sections.filter(sec => !sec.is_boilerplate && !tagalogOf(sec.id)).length
+  async function fillTagalog() {
+    setFilling(true)
+    try { const r = await documentRequest('/kb/tagalog-fill', { version_id: version.id }); showToast(`Wrote ${r.written} Tagalog summaries. Read each one, fix it if needed, then approve.`, 'success'); await load() }
+    catch (e) { showToast(e.message, 'error') } finally { setFilling(false) }
+  }
   return <div className="kb2-review">
     {data.cards.length > 0 && <section><h4>Knowledge cards</h4><p className="kb2-muted">The AI drafted these from the text and code checked every value against it. A card is used by the chatbot only after you approve it.</p>
       {data.cards.map(card => <div key={card.id} className="kb2-card">
@@ -34,9 +69,12 @@ function Review({ version, canApprove, onChanged }) {
         {canApprove && card.status !== 'approved' && <button type="button" className="kb2-btn" onClick={() => decide(card, true)}>Approve</button>}
         {canApprove && card.status === 'approved' && <button type="button" className="kb2-btn is-quiet" onClick={() => decide(card, false)}>Retire</button>}
       </div>)}</section>}
+    {canApprove && missingTagalog > 0 && <div className="kb2-tl-fill"><span className="kb2-muted">{missingTagalog} section(s) have no Tagalog summary yet.</span>
+      <button type="button" className="kb2-btn is-quiet" disabled={filling} onClick={fillTagalog}>{filling ? 'Writing… about 5 seconds per section' : 'Write Tagalog summaries'}</button></div>}
     <section><h4>Sections ({data.sections.length})</h4>
       {data.sections.map(s => <details key={s.id} className="kb2-section"><summary><span>{s.heading || 'Section'}</span>{s.is_boilerplate && <span className="kb2-pill">low priority</span>}{s.page_start && <span className="kb2-muted">p. {s.page_start}</span>}</summary>
-        {s.summary && <p className="kb2-muted">{s.summary}</p>}<p className="kb2-text">{s.content}</p></details>)}</section>
+        {s.summary && <p className="kb2-muted">{s.summary}</p>}<p className="kb2-text">{s.content}</p>
+        {tagalogOf(s.id) && <TagalogSummary unit={tagalogOf(s.id)} warnings={data.tagalog_warnings?.[s.id]} version={version} canApprove={canApprove} onSaved={load} />}</details>)}</section>
   </div>
 }
 
