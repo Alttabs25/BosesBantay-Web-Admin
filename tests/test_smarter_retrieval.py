@@ -1,7 +1,9 @@
+import os
+from pathlib import Path
 import sys
 import unittest
 from unittest.mock import MagicMock,patch
-sys.path.insert(0,r'C:\Users\Paul Braganza\Downloads\BOSES BANTAY\boses-bantay-mobile\services\chatbot\rag-bot')
+sys.path.insert(0,os.environ.get('RAG_TEST_ROOT',str(Path(__file__).resolve().parents[2]/'Boses_Bantay_App'/'services'/'chatbot'/'rag-bot')))
 from chat import fuse_candidates,stream_answer,Passage
 from session_chat import recent_evidence
 class SmarterTests(unittest.TestCase):

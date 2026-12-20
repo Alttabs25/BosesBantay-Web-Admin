@@ -1,6 +1,6 @@
 import os,sys,tempfile,unittest
 from pathlib import Path
-sys.path.insert(0,os.environ.get('RAG_TEST_ROOT',str(Path.home()/'Downloads'/'BOSES BANTAY'/'boses-bantay-mobile'/'services'/'chatbot'/'rag-bot')))
+sys.path.insert(0,os.environ.get('RAG_TEST_ROOT',str(Path(__file__).resolve().parents[2]/'Boses_Bantay_App'/'services'/'chatbot'/'rag-bot')))
 from ingest import prepare_rows,IngestFailure
 class MetadataTests(unittest.TestCase):
  def test_details_saved_without_changing_source_page_contract(self):

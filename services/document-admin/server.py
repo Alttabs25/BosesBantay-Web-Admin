@@ -5,6 +5,7 @@ import argparse
 import base64
 import json
 import secrets
+import socket
 import hmac
 import logging
 import os
@@ -54,12 +55,64 @@ def summarize(rows):
         if meta.get('embedding_model'): item['models'].add(meta['embedding_model'])
     return [{**item, 'pages': sorted(item['pages']), 'models': sorted(item['models'])} for _, item in sorted(grouped.items())]
 
+def default_rag_root():
+    """Find the chatbot folder: env var, then the sibling Boses_Bantay_App next to this Web Admin, then older layouts."""
+    here = Path(__file__).resolve().parent
+    candidates = [os.getenv('BOSES_RAG_ROOT'),
+                  here.parents[2] / 'Boses_Bantay_App' / 'services' / 'chatbot' / 'rag-bot',
+                  Path.home() / 'Downloads' / 'BOSES_BANTAY' / 'Boses_Bantay_App' / 'services' / 'chatbot' / 'rag-bot',
+                  Path.home() / 'Downloads' / 'BOSES BANTAY' / 'boses-bantay-mobile' / 'services' / 'chatbot' / 'rag-bot']
+    for item in candidates:
+        if item and (Path(item) / 'upload_documents.py').is_file():
+            return str(item)
+    return str(candidates[1])
+
+def _ollama_models(host, timeout=3):
+    """Return the model names an Ollama server has, or None if it does not answer."""
+    try:
+        with urlopen(host.rstrip('/') + '/api/tags', timeout=timeout) as response:
+            return {str(item.get('name', '')) for item in json.load(response).get('models', [])}
+    except Exception:
+        return None
+
+def _has_model(names, wanted):
+    wanted = wanted.lower()
+    return any(name.lower() == wanted or (':' not in wanted and name.lower().split(':')[0] == wanted) for name in names)
+
+def pick_ollama(configured, chat_model, embed_model):
+    """Choose the AI server that really has both models. Returns (host, problems)."""
+    hosts = []
+    for host in [os.getenv('DOCUMENT_ADMIN_OLLAMA_HOST'), configured, 'http://127.0.0.1:11435', 'http://127.0.0.1:11434']:
+        host = (host or '').strip().rstrip('/').replace('localhost', '127.0.0.1')
+        if host and host not in hosts:
+            hosts.append(host)
+    problems, fallback = [], None
+    for host in hosts:
+        names = _ollama_models(host)
+        if names is None:
+            continue
+        missing = [model for model in (chat_model, embed_model) if not _has_model(names, model)]
+        if not missing:
+            return host, []
+        fallback = fallback or host
+        problems.append(f'The AI server at {host} is missing: {", ".join(missing)}.')
+    if fallback is None:
+        return None, ['No AI server (Ollama) answered on ' + ', '.join(hosts) + '. Start the Services App (or Ollama) first.']
+    return None, problems + [f'Open the Services App > Models and install {chat_model} and {embed_model}, or run: ollama pull {embed_model}']
+
 def serve(root, port):
     root = Path(root).resolve()
     if not (root / 'upload_documents.py').is_file():
         raise SystemExit('Set --rag-root to the existing rag-bot folder.')
     sys.path.insert(0, str(root))
     import config
+    host, problems = pick_ollama(config.OLLAMA_HOST, config.CHAT_MODEL, config.EMBED_MODEL)
+    if host is None:
+        raise SystemExit('Document service cannot start.\n' + '\n'.join(problems))
+    if host.rstrip('/') != config.OLLAMA_HOST.rstrip('/'):
+        print(f'Using the AI server at {host} (the shared settings pointed to {config.OLLAMA_HOST}, which does not have both models).', flush=True)
+    config.OLLAMA_HOST = host
+    os.environ['OLLAMA_HOST'] = host
     from ingest import IngestFailure, prepare_rows
     from upload_documents import preview_upload, ingest_upload, validate_upload
     from supabase import create_client
@@ -155,7 +208,12 @@ def serve(root, port):
                 except Exception:
                     raise RequestError(401, 'Your session is invalid or expired.')
                 service_route = self.path.startswith('/services') or self.path.startswith('/chatbot/settings')
-                allowed_roles = {'System Administrator'} if service_route else (WRITE_ROLES if self.command != 'GET' else READ_ROLES)
+                # Knowledge base v2: Secretary uploads; Captain or Admin reviews, approves, publishes, rolls back and archives.
+                kb_approver_paths = {'/kb/card', '/kb/publish', '/kb/rollback', '/kb/archive', '/kb/restore'}
+                if service_route: allowed_roles = {'System Administrator'}
+                elif self.path in kb_approver_paths: allowed_roles = READ_ROLES - {'Barangay Secretary'}
+                elif self.path in {'/kb/documents', '/kb/review'}: allowed_roles = READ_ROLES
+                else: allowed_roles = WRITE_ROLES if self.command != 'GET' else READ_ROLES
                 if request_role not in allowed_roles:
                     raise RequestError(403, 'Your officer role cannot perform this document operation.')
                 if self.command == 'GET' and self.path == '/chatbot/menu':
@@ -266,6 +324,23 @@ def serve(root, port):
                             raise RequestError(502, 'Not all chunks changed status. Refresh the library and retry.')
                         return self.respond(200, {'filename': name, 'active': active, 'chunks': len(verified)})
                     finally: LOCK.release()
+                if self.path.startswith('/kb/'):
+                    import kb_admin
+                    if self.path == '/kb/index':
+                        # Same Service controls switch as the current upload: pausing ingestion pauses this too.
+                        if not service_state['ingest_enabled']: raise RequestError(409, 'Ingestion is paused. Enable it in Service controls first.')
+                        if not LOCK.acquire(blocking=False): raise RequestError(409, 'Another indexing or test request is running. Please wait.')
+                        indexing_lock = True
+                    else:
+                        indexing_lock = False
+                    database = create_client(config.SUPABASE_URL, config.SUPABASE_SERVICE_ROLE_KEY)
+                    try:
+                        status, body = kb_admin.handle(self.path, payload, database, Client(host=config.OLLAMA_HOST, timeout=300))
+                    except kb_admin.KbError as error:
+                        raise RequestError(error.status, error.message) from None
+                    finally:
+                        if indexing_lock: LOCK.release()
+                    return self.respond(status, body)
                 if self.path not in {'/preview','/index','/summary'}: raise RequestError(404, 'Unknown document action.')
                 if not service_state['ingest_enabled']: raise RequestError(409, 'Ingestion is paused. Enable it in Service controls first.')
                 data = base64.b64decode(payload.get('data', ''), validate=True)
@@ -333,7 +408,12 @@ def serve(root, port):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--rag-root', default=os.getenv('BOSES_RAG_ROOT', str(Path.home() / 'Downloads' / 'BOSES BANTAY' / 'boses-bantay-mobile' / 'services' / 'chatbot' / 'rag-bot')))
+    parser.add_argument('--rag-root', default=default_rag_root())
     parser.add_argument('--port', type=int, default=8766)
     args = parser.parse_args()
+    try:
+        with socket.create_connection(('127.0.0.1', args.port), timeout=1):
+            raise SystemExit(f'Port {args.port} is already in use. The document service may already be running; close its window first.')
+    except OSError:
+        pass
     serve(args.rag_root, args.port)

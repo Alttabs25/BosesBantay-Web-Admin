@@ -16,7 +16,8 @@ const proxyKey = readFileSync(keyPath, 'utf8').trim()
 // Local development only: read the public Supabase settings from the shared
 // Boses Bantay .env (Downloads\BOSES BANTAY\.env, or BOSES_BANTAY_ENV_FILE).
 // Only the public URL and anon (publishable) key reach the browser.
-const sharedEnvFile = process.env.BOSES_BANTAY_ENV_FILE || path.join(os.homedir(), 'Downloads', 'BOSES BANTAY', '.env')
+const envCandidates = [process.env.BOSES_BANTAY_ENV_FILE, path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.env'), path.join(os.homedir(), 'Downloads', 'BOSES_BANTAY', '.env'), path.join(os.homedir(), 'Downloads', 'BOSES BANTAY', '.env')].filter(Boolean)
+const sharedEnvFile = envCandidates.find((file) => existsSync(file)) || envCandidates[0]
 const sharedEnv = existsSync(sharedEnvFile) ? loadEnv('development', path.dirname(sharedEnvFile), '') : {}
 const publicEnv = {
   VITE_SUPABASE_URL: sharedEnv.VITE_SUPABASE_URL || sharedEnv.BB_SUPABASE_URL,

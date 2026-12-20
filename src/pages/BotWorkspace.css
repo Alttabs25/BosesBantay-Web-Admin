@@ -9,3 +9,4 @@
 /* Larger workspace tabs without changing their structure. */
 .bot-workspace-toolbar [role=tab] { font-size:15px; line-height:23px; padding:9px 17px; }
 @media(max-width:639px) { .bot-workspace-toolbar [role=tab] { font-size:14px; padding:9px 13px; } }
+.bot-workspace-link { font-size:.85rem; font-weight:600; color:#0f6bb3; text-decoration:none; padding:8px 12px; border-radius:8px; background:#e8f2fb; } .bot-workspace-link:hover { background:#d5e8f8; }

@@ -1,0 +1,22 @@
+.kb2{max-width:980px;margin:0 auto;padding:20px;color:#0b3d66}
+.kb2-header h2{margin:0 0 4px;font-size:1.25rem;color:#0b3d66}
+.kb2-muted{color:#5b7a95;font-size:.85rem;margin:2px 0}
+.kb2-error{color:#b3261e;background:#fdecea;border-radius:8px;padding:10px 12px}
+.kb2-warn{color:#9a5b00;font-size:.85rem;margin-top:4px}
+.kb2-upload{display:flex;gap:10px;align-items:center;margin:16px 0;flex-wrap:wrap}
+.kb2-upload input[type=text]{flex:1;min-width:240px;padding:9px 12px;border:1px solid #c9d9e8;border-radius:8px;font:inherit}
+.kb2-btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:0;border-radius:8px;background:#0f6bb3;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.kb2-btn:hover{background:#0a4f85}.kb2-btn.is-quiet{background:#e8f2fb;color:#0a4f85}.kb2-btn.is-quiet:hover{background:#d5e8f8}
+.kb2-btn:disabled,.kb2-btn.is-disabled{opacity:.55;cursor:default}
+.kb2-doc{border:1px solid #d5e3f0;border-radius:12px;margin:10px 0;background:#fff}
+.kb2-doc-head{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;border:0;background:transparent;font:inherit;color:inherit;cursor:pointer;text-align:left}
+.kb2-doc-title{flex:1;font-weight:600;display:flex;gap:8px;align-items:center}
+.kb2-doc-body{padding:4px 14px 14px;border-top:1px solid #e8f0f7}
+.kb2-version{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px 0;border-bottom:1px solid #eef3f8}
+.kb2-version:last-child{border-bottom:0}.kb2-actions{display:flex;gap:8px;align-items:flex-start}.kb2-review{grid-column:1/-1}
+.kb2-pill{display:inline-block;padding:1px 8px;border-radius:999px;background:#eef3f8;color:#41627f;font-size:.72rem;font-weight:600}
+.kb2-pill.is-published,.kb2-pill.is-approved{background:#dff3e6;color:#1d6b3a}.kb2-pill.is-ready,.kb2-pill.is-draft{background:#fff1da;color:#8a5200}
+.kb2-pill.is-failed,.kb2-pill.is-retired{background:#fdecea;color:#b3261e}
+.kb2-card{display:flex;justify-content:space-between;gap:12px;padding:10px 12px;margin:8px 0;background:#f5f9fd;border-radius:10px}
+.kb2-card ul{margin:6px 0 0;padding-left:18px;font-size:.88rem}
+.kb2-section summary{cursor:pointer;display:flex;gap:8px;align-items:center;padding:6px 0}.kb2-text{white-space:pre-wrap;font-size:.88rem;margin:4px 0 8px}

@@ -3,7 +3,7 @@ import { supabase } from './supabaseClient'
 const base = (import.meta.env.VITE_DOCUMENT_ADMIN_URL || '/api/document-admin').replace(/\/$/, '')
 export async function documentRequest(path, body) {
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), path === '/services' ? 8000 : path === '/index' ? 15 * 60 * 1000 : path === '/services/action' ? 3 * 60 * 1000 : ['/summary','/chatbot/test','/chatbot/message'].includes(path) ? 6 * 60 * 1000 : 60000)
+  const timeout = setTimeout(() => controller.abort(), path === '/services' ? 8000 : (path === '/index' || path === '/kb/index') ? 15 * 60 * 1000 : path === '/services/action' ? 3 * 60 * 1000 : ['/summary','/chatbot/test','/chatbot/message'].includes(path) ? 6 * 60 * 1000 : 60000)
   const send = async () => {
     const { data } = await supabase.auth.getSession()
     const token = data?.session?.access_token
