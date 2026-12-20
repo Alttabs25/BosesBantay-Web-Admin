@@ -20,3 +20,11 @@
 .kb2-card{display:flex;justify-content:space-between;gap:12px;padding:10px 12px;margin:8px 0;background:#f5f9fd;border-radius:10px}
 .kb2-card ul{margin:6px 0 0;padding-left:18px;font-size:.88rem}
 .kb2-section summary{cursor:pointer;display:flex;gap:8px;align-items:center;padding:6px 0}.kb2-text{white-space:pre-wrap;font-size:.88rem;margin:4px 0 8px}
+
+.kb2-try { margin: 0 0 20px; padding: 16px; border: 1px solid var(--kb2-line, #d9e0ee); border-radius: 12px; background: #fff; }
+.kb2-try h3 { margin: 0 0 4px; font-size: 15px; }
+.kb2-try-form { display: flex; gap: 8px; margin: 10px 0; }
+.kb2-try-form input { flex: 1; padding: 9px 12px; border: 1px solid #c9d3e6; border-radius: 8px; font: inherit; }
+.kb2-try-hit { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: #f5f7fc; }
+.kb2-try-hit p { margin: 6px 0 0; font-size: 13px; color: #44506b; white-space: pre-wrap; }
+.kb2-try-hit .kb2-pill { margin-left: 8px; }

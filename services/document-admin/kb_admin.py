@@ -67,6 +67,19 @@ def handle(path, payload, database, models):
             raise KbError(400, 'Choose a document.')
         publish.rollback(database, payload['document_id'])
         return 200, {'rolled_back': payload['document_id']}
+    if path == '/kb/try':
+        question = payload.get('question')
+        if not isinstance(question, str) or not question.strip() or len(question) > 500:
+            raise KbError(400, 'Type a question of up to 500 characters.')
+        import config
+        import kb_retrieval
+        try:
+            # The same search residents use: only published, live content is found.
+            found = kb_retrieval.retrieve_v2(question.strip(), database, models, 4, 0.0)
+        except Exception:
+            raise KbError(502, 'The search could not run. Check that the AI server and the database are running.') from None
+        return 200, {'results': [{'document': p.source, 'page': p.page, 'similarity': round(float(p.similarity), 3),
+                                  'passes': float(p.similarity) >= config.SIMILARITY_THRESHOLD, 'text': p.content[:600]} for p in found]}
     if path in {'/kb/archive', '/kb/restore'}:
         doc_id = payload.get('document_id')
         if not isinstance(doc_id, str):

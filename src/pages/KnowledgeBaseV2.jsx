@@ -74,6 +74,35 @@ function DocumentCard({ doc, canApprove, onChanged }) {
   </article>
 }
 
+function TryBox() {
+  const [question, setQuestion] = useState('')
+  const [results, setResults] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function ask(event) {
+    event.preventDefault()
+    if (!question.trim()) return
+    setBusy(true); setError('')
+    try { setResults((await documentRequest('/kb/try', { question })).results) }
+    catch (e) { setError(e.message); setResults(null) } finally { setBusy(false) }
+  }
+  return <section className="kb2-try">
+    <h3>Try a question</h3>
+    <p className="kb2-muted">See which published sections the chatbot would use. Drafts are never searched.</p>
+    <form onSubmit={ask} className="kb2-try-form">
+      <input type="text" value={question} maxLength={500} onChange={e => setQuestion(e.target.value)} placeholder="For example: Magkano ang barangay clearance?" />
+      <button type="submit" className="kb2-btn" disabled={busy || !question.trim()}>{busy ? 'Searching…' : 'Search'}</button>
+    </form>
+    {error && <p className="kb2-error">{error}</p>}
+    {results && results.length === 0 && <p className="kb2-muted">Nothing published matches this question. The chatbot would say it could not find it.</p>}
+    {results && results.map((r, i) => <article key={i} className="kb2-try-hit">
+      <strong>{r.document}{r.page ? `, page ${r.page}` : ''}</strong>
+      <span className={`kb2-pill is-${r.passes ? 'published' : 'draft'}`}>{r.passes ? 'Used for the answer' : 'Too weak to use'} · {Math.round(r.similarity * 100)}%</span>
+      <p>{r.text}</p>
+    </article>)}
+  </section>
+}
+
 export default function KnowledgeBaseV2() {
   const { user } = useAuth()
   const { showToast } = useToast()
@@ -107,6 +136,7 @@ export default function KnowledgeBaseV2() {
       <label className={`kb2-btn ${uploading ? 'is-disabled' : ''}`}><UploadCloud size={16} /> {uploading ? 'Preparing… this can take a few minutes' : 'Upload PDF or TXT'}
         <input type="file" accept=".pdf,.txt,application/pdf,text/plain" onChange={upload} disabled={uploading} hidden /></label>
     </section>}
+    <TryBox />
     {error && <p className="kb2-error">{error}</p>}
     {!docs && !error && <p className="kb2-muted">Loading…</p>}
     {docs && docs.length === 0 && <p className="kb2-muted">No documents in the new knowledge base yet.</p>}

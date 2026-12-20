@@ -62,5 +62,26 @@ class KbAdminTests(unittest.TestCase):
         self.assertIn(('lt', 'created_at'), calls)
 
 
+    def test_try_a_question_validates_input_and_uses_the_live_search(self):
+        for bad in ({}, {'question': ''}, {'question': 'x' * 501}):
+            with self.assertRaises(kb_admin.KbError) as ctx:
+                kb_admin.handle('/kb/try', bad, None, None)
+            self.assertEqual(ctx.exception.status, 400)
+        from types import SimpleNamespace
+        models = SimpleNamespace(embed=lambda **k: SimpleNamespace(embeddings=[[0.1] * 768]))
+
+        class Rpc:
+            def execute(self): return SimpleNamespace(data=[{'section_id': 's1', 'document_title': 'Ordinance', 'content': 'Fee is PHP 50', 'page_start': 1, 'best_similarity': 0.8, 'heading': 'Fees'}])
+
+        class Db:
+            def rpc(self, name, args): self.name = name; return Rpc()
+
+        db = Db()
+        status, body = kb_admin.handle('/kb/try', {'question': 'How much is a clearance?'}, db, models)
+        self.assertEqual((status, db.name), (200, 'kb_search'))
+        self.assertEqual(body['results'][0]['document'], 'Ordinance')
+        self.assertTrue(body['results'][0]['passes'])
+
+
 if __name__ == '__main__':
     unittest.main()
