@@ -40,5 +40,27 @@ class KbAdminTests(unittest.TestCase):
             kb_admin.handle('/kb/archive', {}, Db(), None)
 
 
+    def test_listing_marks_old_stuck_uploads_as_failed(self):
+        calls = []
+
+        class T:
+            def __init__(self, name): self.name = name
+            def select(self, *a): return self
+            def order(self, *a, **k): return self
+            def update(self, row): calls.append((self.name, row)); return self
+            def eq(self, *a): calls.append(('eq',) + a); return self
+            def lt(self, *a): calls.append(('lt', a[0])); return self
+            def execute(self): return type('R', (), {'data': []})()
+
+        class Db:
+            def table(self, name): return T(name)
+
+        status, body = kb_admin.handle('/kb/documents', {}, Db(), None)
+        self.assertEqual(status, 200)
+        self.assertIn(('kb_document_versions', {'status': 'failed'}), calls)
+        self.assertIn(('eq', 'status', 'processing'), calls)
+        self.assertIn(('lt', 'created_at'), calls)
+
+
 if __name__ == '__main__':
     unittest.main()

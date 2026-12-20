@@ -31,6 +31,13 @@ def handle(path, payload, database, models):
         except ValueError as error:
             raise KbError(422, str(error))
     if path == '/kb/documents':
+        # An upload that crashed (power cut, closed window) must not sit as "Processing" forever.
+        try:
+            from datetime import datetime, timedelta, timezone
+            stale = (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat()
+            database.table('kb_document_versions').update({'status': 'failed'}).eq('status', 'processing').lt('created_at', stale).execute()
+        except Exception:
+            pass  # cleaning up must never stop the list from loading
         docs = database.table('kb_documents').select('id,title,doc_type,is_sample,status,current_version_id,updated_at').order('updated_at', desc=True).execute().data
         versions = database.table('kb_document_versions').select('id,document_id,version_no,status,health_score,page_count,created_at,published_at,parse_report').order('version_no', desc=True).execute().data
         by_doc = {}
