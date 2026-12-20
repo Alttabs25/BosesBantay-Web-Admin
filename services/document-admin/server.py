@@ -212,7 +212,7 @@ def serve(root, port):
                 kb_approver_paths = {'/kb/card', '/kb/publish', '/kb/rollback', '/kb/archive', '/kb/restore'}
                 if service_route: allowed_roles = {'System Administrator'}
                 elif self.path in kb_approver_paths: allowed_roles = READ_ROLES - {'Barangay Secretary'}
-                elif self.path in {'/kb/documents', '/kb/review', '/kb/try'}: allowed_roles = READ_ROLES
+                elif self.path in {'/kb/documents', '/kb/review', '/kb/try', '/kb/unanswered'}: allowed_roles = READ_ROLES
                 else: allowed_roles = WRITE_ROLES if self.command != 'GET' else READ_ROLES
                 if request_role not in allowed_roles:
                     raise RequestError(403, 'Your officer role cannot perform this document operation.')

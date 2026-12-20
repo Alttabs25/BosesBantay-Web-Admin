@@ -83,5 +83,29 @@ class KbAdminTests(unittest.TestCase):
         self.assertTrue(body['results'][0]['passes'])
 
 
+    def test_unanswered_questions_are_grouped_and_counted(self):
+        rows = [{'created_at': '2026-12-20T01:00:00Z', 'question_text': 'Moon permit?', 'language': 'english'},
+                {'created_at': '2026-12-20T02:00:00Z', 'question_text': 'moon  permit?', 'language': 'english'},
+                {'created_at': '2026-12-20T03:00:00Z', 'question_text': 'Pet registration', 'language': 'english'}]
+
+        class Q:
+            not_ = property(lambda self: self)
+            def select(self, *a): return self
+            def eq(self, *a): return self
+            def is_(self, *a): return self
+            def order(self, *a, **k): return self
+            def limit(self, *a): return self
+            def execute(self): return type('R', (), {'data': rows})()
+
+        class Db:
+            def table(self, name): return Q()
+
+        status, body = kb_admin.handle('/kb/unanswered', {}, Db(), None)
+        self.assertEqual(status, 200)
+        self.assertEqual(body['questions'][0]['times'], 2)  # most asked first
+        self.assertEqual(body['questions'][0]['question'].lower().split(), ['moon', 'permit?'])
+        self.assertEqual(sorted(q['times'] for q in body['questions']), [1, 2])
+
+
 if __name__ == '__main__':
     unittest.main()

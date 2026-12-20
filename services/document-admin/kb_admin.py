@@ -67,6 +67,16 @@ def handle(path, payload, database, models):
             raise KbError(400, 'Choose a document.')
         publish.rollback(database, payload['document_id'])
         return 200, {'rolled_back': payload['document_id']}
+    if path == '/kb/unanswered':
+        rows = database.table('kb_query_log').select('created_at,question_text,language').eq('outcome', 'not_documented') \
+            .not_.is_('question_text', 'null').order('created_at', desc=True).limit(200).execute().data
+        counts = {}
+        for row in rows:
+            key = ' '.join(str(row.get('question_text') or '').lower().split())
+            if key:
+                item = counts.setdefault(key, {'question': row['question_text'].strip(), 'times': 0, 'last_asked': row['created_at']})
+                item['times'] += 1
+        return 200, {'questions': sorted(counts.values(), key=lambda item: (-item['times'], item['last_asked']), reverse=False)[:50]}
     if path == '/kb/try':
         question = payload.get('question')
         if not isinstance(question, str) or not question.strip() or len(question) > 500:
@@ -75,7 +85,7 @@ def handle(path, payload, database, models):
         import kb_retrieval
         try:
             # The same search residents use: only published, live content is found.
-            found = kb_retrieval.retrieve_v2(question.strip(), database, models, 4, 0.0)
+            found = kb_retrieval.retrieve_v2(question.strip(), database, models, 4, 0.0, log=False)
         except Exception:
             raise KbError(502, 'The search could not run. Check that the AI server and the database are running.') from None
         return 200, {'results': [{'document': p.source, 'page': p.page, 'similarity': round(float(p.similarity), 3),

@@ -103,6 +103,17 @@ function TryBox() {
   </section>
 }
 
+function Unanswered() {
+  const [rows, setRows] = useState(null)
+  useEffect(() => { documentRequest('/kb/unanswered', {}).then(r => setRows(r.questions)).catch(() => setRows([])) }, [])
+  if (!rows || rows.length === 0) return null
+  return <section className="kb2-try">
+    <h3>Questions the documents could not answer</h3>
+    <p className="kb2-muted">What residents asked that no published document covers. Add or update a document to close these gaps. Questions are erased after 30 days.</p>
+    {rows.map((r, i) => <article key={i} className="kb2-try-hit"><strong>{r.question}</strong><span className="kb2-pill is-draft">asked {r.times}×</span></article>)}
+  </section>
+}
+
 export default function KnowledgeBaseV2() {
   const { user } = useAuth()
   const { showToast } = useToast()
@@ -137,6 +148,7 @@ export default function KnowledgeBaseV2() {
         <input type="file" accept=".pdf,.txt,application/pdf,text/plain" onChange={upload} disabled={uploading} hidden /></label>
     </section>}
     <TryBox />
+    <Unanswered />
     {error && <p className="kb2-error">{error}</p>}
     {!docs && !error && <p className="kb2-muted">Loading…</p>}
     {docs && docs.length === 0 && <p className="kb2-muted">No documents in the new knowledge base yet.</p>}
