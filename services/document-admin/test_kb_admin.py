@@ -25,6 +25,7 @@ class KbAdminTests(unittest.TestCase):
             def __init__(self, name): self.name = name
             def select(self, *a): return self
             def eq(self, *a): return self
+            def neq(self, *a): calls.append(('neq',) + a); return self
             def limit(self, *a): return self
             def update(self, row): calls.append((self.name, row)); return self
             def execute(self): return type('R', (), {'data': [{'current_version_id': 'v1'}]})()
@@ -36,6 +37,7 @@ class KbAdminTests(unittest.TestCase):
         self.assertEqual(kb_admin.handle('/kb/restore', {'document_id': 'd'}, Db(), None)[1]['status'], 'published')
         self.assertIn(('kb_search_units', {'is_live': False}), calls)
         self.assertIn(('kb_search_units', {'is_live': True}), calls)
+        self.assertEqual(calls.count(('neq', 'review_state', 'hidden')), 1)  # restore skips hidden units; archive hides all
         with self.assertRaises(kb_admin.KbError):
             kb_admin.handle('/kb/archive', {}, Db(), None)
 
@@ -127,6 +129,33 @@ class KbAdminTests(unittest.TestCase):
         self.assertIn(('status', 'draft'), calls)
         with self.assertRaises(kb_admin.KbError):
             kb_admin.handle('/kb/card-all', {}, Db(), None)
+
+
+    def test_tagalog_approve_and_hide_set_a_durable_review_state(self):
+        from unittest import mock
+        updates = []
+
+        class Q:
+            def __init__(self, name): self.name = name
+            def select(self, *a): return self
+            def eq(self, *a): return self
+            def limit(self, *a): return self
+            def update(self, row): updates.append(row); return self
+            def execute(self):
+                rows = {'kb_search_units': [{'id': 'u', 'section_id': 's', 'version_id': 'v', 'content': 'PHP 50 po ang bayad.'}],
+                        'kb_sections': [{'content': 'Fee: PHP 50.', 'summary': 'The fee is PHP 50.'}],
+                        'kb_document_versions': [{'id': 'v', 'document_id': 'd', 'status': 'published', 'parse_report': {}}]}
+                return type('R', (), {'data': rows[self.name]})()
+
+        class Db:
+            def table(self, name): return Q(name)
+
+        with mock.patch('ingestion.index_local.embed', return_value=[[0.0]]):
+            ok = kb_admin.handle('/kb/tagalog', {'unit_id': 'u', 'text': 'PHP 50 po ang bayad.', 'approve': True}, Db(), None)[1]
+            hidden = kb_admin.handle('/kb/tagalog', {'unit_id': 'u', 'text': 'PHP 50 po ang bayad.', 'approve': False}, Db(), None)[1]
+        self.assertEqual((ok['review_state'], ok['is_live']), ('approved', True))
+        self.assertEqual((hidden['review_state'], hidden['is_live']), ('hidden', False))
+        self.assertEqual([u['review_state'] for u in updates], ['approved', 'hidden'])
 
 
 if __name__ == '__main__':

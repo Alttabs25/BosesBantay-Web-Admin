@@ -50,10 +50,10 @@ def handle(path, payload, database, models):
             raise KbError(400, 'Choose a version.')
         sections = database.table('kb_sections').select('id,ord,heading,content,context_header,summary,is_boilerplate,page_start').eq('version_id', version_id).order('ord').execute().data
         cards = database.table('kb_cards').select('id,section_id,service_name,fee_amount,fee_note,office_hours,processing_time,requirements,steps,office,status').eq('version_id', version_id).execute().data
-        tagalog = database.table('kb_search_units').select('id,section_id,content,is_live').eq('version_id', version_id) \
+        tagalog = database.table('kb_search_units').select('id,section_id,content,is_live,review_state').eq('version_id', version_id) \
             .eq('kind', 'summary').eq('language', 'tl').execute().data
         report = (database.table('kb_document_versions').select('parse_report').eq('id', version_id).limit(1).execute().data or [{}])[0].get('parse_report') or {}
-        return 200, {'sections': sections, 'cards': cards, 'tagalog': tagalog, 'tagalog_warnings': report.get('tagalog') or {}}
+        return 200, {'sections': sections, 'cards': cards, 'tagalog': tagalog, 'tagalog_warnings': report.get('tagalog') or {}, 'enrich_errors': report.get('enrich_errors') or {}}
     if path == '/kb/card':
         card_id, approve = payload.get('card_id'), payload.get('approve')
         if not isinstance(card_id, str) or not isinstance(approve, bool):
@@ -116,7 +116,10 @@ def handle(path, payload, database, models):
         version_id = current[0].get('current_version_id')
         live = path == '/kb/restore'
         if version_id:
-            database.table('kb_search_units').update({'is_live': live}).eq('version_id', version_id).execute()
+            query = database.table('kb_search_units').update({'is_live': live}).eq('version_id', version_id)
+            if live:
+                query = query.neq('review_state', 'hidden')  # restoring never brings back what staff hid
+            query.execute()
         database.table('kb_documents').update({'status': 'published' if live else 'archived'}).eq('id', doc_id).execute()
         return 200, {'document_id': doc_id, 'status': 'published' if live else 'archived'}
     raise KbError(404, 'Unknown knowledge base action.')
@@ -144,11 +147,12 @@ def _tagalog_edit(payload, database, models):
     clean, warnings = check_tagalog(text, section['content'], section.get('summary') or '')
     if not clean:
         raise KbError(422, warnings[0] if warnings else 'This summary cannot be used.')
-    change = {'is_live': approve and _version(database, unit['version_id'])['status'] == 'published'}
+    # review_state is what publish, rollback and restore respect: a hidden summary stays hidden, and only an approved one is used as approved wording.
+    change = {'is_live': approve and _version(database, unit['version_id'])['status'] == 'published', 'review_state': 'approved' if approve else 'hidden'}
     if clean != unit['content']:
         change.update(content=clean, embedding=[float(x) for x in embed(models, [clean], PREFIX_DOC)[0]])
     database.table('kb_search_units').update(change).eq('id', unit_id).execute()
-    return 200, {'unit_id': unit_id, 'is_live': change['is_live'], 'warnings': warnings}
+    return 200, {'unit_id': unit_id, 'is_live': change['is_live'], 'review_state': change['review_state'], 'warnings': warnings}
 
 
 def _tagalog_fill(payload, database, models):
@@ -178,7 +182,7 @@ def _tagalog_fill(payload, database, models):
             warnings[section['id']] = notes
         if text:
             rows.append({'id': str(uuid.uuid4()), 'section_id': section['id'], 'version_id': version_id, 'kind': 'summary', 'language': 'tl',
-                         'content': text, 'search_weight': section.get('search_weight') or 1.0, 'is_live': False})
+                         'content': text, 'search_weight': section.get('search_weight') or 1.0, 'is_live': False, 'review_state': 'hidden'})
             texts.append(text)
     if rows:
         for row, vector in zip(rows, embed(models, texts, PREFIX_DOC)):

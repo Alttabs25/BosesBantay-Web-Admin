@@ -20,19 +20,20 @@ function TagalogSummary({ unit, warnings, version, canApprove, onSaved }) {
     setBusy(true)
     try {
       const r = await documentRequest('/kb/tagalog', { unit_id: unit.id, text, approve })
-      showToast(approve ? (r.is_live ? 'Tagalog summary approved and live' : 'Saved; it goes live when you publish this version') : 'Hidden from residents', 'success')
+      showToast(approve ? (r.is_live ? 'Tagalog summary approved and live' : 'Approved; it goes live when you publish this version') : 'Hidden from residents', 'success')
       onSaved()
     } catch (e) { showToast(e.message, 'error') } finally { setBusy(false) }
   }
-  const state = draftVersion ? 'goes live with this version' : unit.is_live ? 'live' : 'waiting for approval'
+  const review = unit.review_state || 'auto'
+  const state = review === 'hidden' ? 'hidden from residents' : review === 'approved' ? (draftVersion ? 'approved, goes live with this version' : 'approved and live') : 'AI draft: searchable, not used as approved wording'
   return <div className="kb2-tl">
-    <div className="kb2-tl-head"><strong>Tagalog summary</strong> <span className={`kb2-pill is-${unit.is_live ? 'published' : 'draft'}`}>{state}</span></div>
+    <div className="kb2-tl-head"><strong>Tagalog summary</strong> <span className={`kb2-pill is-${review === 'approved' ? 'published' : 'draft'}`}>{state}</span></div>
     {(warnings || []).map((w, i) => <div key={i} className="kb2-warn">{w}</div>)}
     {canApprove ? <>
       <textarea value={text} maxLength={600} rows={3} onChange={e => setText(e.target.value)} aria-label="Tagalog summary" />
       <div className="kb2-actions">
-        <button type="button" className="kb2-btn" disabled={busy || !text.trim()} onClick={() => save(true)}>{draftVersion ? 'Save' : 'Save and approve'}</button>
-        {!draftVersion && unit.is_live && <button type="button" className="kb2-btn is-quiet" disabled={busy} onClick={() => save(false)}>Hide</button>}
+        <button type="button" className="kb2-btn" disabled={busy || !text.trim()} onClick={() => save(true)}>Save and approve</button>
+        {review !== 'hidden' && <button type="button" className="kb2-btn is-quiet" disabled={busy} onClick={() => save(false)}>Hide</button>}
       </div>
     </> : <p className="kb2-text">{unit.content}</p>}
   </div>
@@ -79,6 +80,7 @@ function Review({ version, canApprove, onChanged }) {
     <section><h4>Sections ({data.sections.length})</h4>
       {data.sections.map(s => <details key={s.id} className="kb2-section"><summary><span>{s.heading || 'Section'}</span>{s.is_boilerplate && <span className="kb2-pill">low priority</span>}{s.page_start && <span className="kb2-muted">p. {s.page_start}</span>}</summary>
         {s.summary && <p className="kb2-muted">{s.summary}</p>}<p className="kb2-text">{s.content}</p>
+        {data.enrich_errors?.[s.id] && <div className="kb2-warn">{data.enrich_errors[s.id]}</div>}
         {tagalogOf(s.id) && <TagalogSummary unit={tagalogOf(s.id)} warnings={data.tagalog_warnings?.[s.id]} version={version} canApprove={canApprove} onSaved={load} />}</details>)}</section>
   </div>
 }
