@@ -209,7 +209,7 @@ def serve(root, port):
                     raise RequestError(401, 'Your session is invalid or expired.')
                 service_route = self.path.startswith('/services') or self.path.startswith('/chatbot/settings')
                 # Knowledge base v2: Secretary uploads; Captain or Admin reviews, approves, publishes, rolls back and archives.
-                kb_approver_paths = {'/kb/card', '/kb/publish', '/kb/rollback', '/kb/archive', '/kb/restore', '/kb/tagalog', '/kb/tagalog-fill'}
+                kb_approver_paths = {'/kb/card', '/kb/publish', '/kb/rollback', '/kb/archive', '/kb/restore', '/kb/tagalog', '/kb/tagalog-fill', '/kb/card-all'}
                 if service_route: allowed_roles = {'System Administrator'}
                 elif self.path in kb_approver_paths: allowed_roles = READ_ROLES - {'Barangay Secretary'}
                 elif self.path in {'/kb/documents', '/kb/review', '/kb/try', '/kb/unanswered'}: allowed_roles = READ_ROLES

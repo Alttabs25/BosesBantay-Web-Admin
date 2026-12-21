@@ -49,6 +49,11 @@ function Review({ version, canApprove, onChanged }) {
     try { await documentRequest('/kb/card', { card_id: card.id, approve }); showToast(approve ? 'Card approved' : 'Card retired', 'success'); await load(); onChanged() }
     catch (e) { showToast(e.message, 'error') }
   }
+  async function approveAll() {
+    if (!window.confirm('Approve every draft card of this version? The chatbot will answer fees, hours and requirements from them. Each one was checked against the document text by code.')) return
+    try { const r = await documentRequest('/kb/card-all', { version_id: version.id }); showToast(`${r.approved} card(s) approved`, 'success'); await load(); onChanged() }
+    catch (e) { showToast(e.message, 'error') }
+  }
   if (error) return <p className="kb2-error">{error}</p>
   if (!data) return <p className="kb2-muted">Loading sections…</p>
   const headingOf = id => data.sections.find(s => s.id === id)?.heading
@@ -60,7 +65,7 @@ function Review({ version, canApprove, onChanged }) {
     catch (e) { showToast(e.message, 'error') } finally { setFilling(false) }
   }
   return <div className="kb2-review">
-    {data.cards.length > 0 && <section><h4>Knowledge cards</h4><p className="kb2-muted">The AI drafted these from the text and code checked every value against it. A card is used by the chatbot only after you approve it.</p>
+    {data.cards.length > 0 && <section><h4>Knowledge cards</h4>{canApprove && data.cards.some(c => c.status === 'draft') && <button type="button" className="kb2-btn" onClick={approveAll}>Approve all {data.cards.filter(c => c.status === 'draft').length} draft cards</button>}<p className="kb2-muted">The AI drafted these from the text and code checked every value against it. A card is used by the chatbot only after you approve it.</p>
       {data.cards.map(card => <div key={card.id} className="kb2-card">
         <div><strong>{card.service_name}</strong> <span className={`kb2-pill is-${card.status}`}>{card.status}</span>
           <div className="kb2-muted">From: {headingOf(card.section_id) || 'section'}</div>

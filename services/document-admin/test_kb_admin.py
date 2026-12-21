@@ -107,5 +107,27 @@ class KbAdminTests(unittest.TestCase):
         self.assertEqual(sorted(q['times'] for q in body['questions']), [1, 2])
 
 
+    def test_approve_all_draft_cards_only_touches_drafts_of_that_version(self):
+        calls = []
+
+        class Q:
+            def __init__(self, name): self.name = name
+            def select(self, *a): calls.append(('select', self.name)); return self
+            def update(self, values): calls.append(('update', values)); return self
+            def eq(self, key, value): calls.append((key, value)); return self
+            def execute(self): return type('R', (), {'data': [{'id': 'c1'}, {'id': 'c2'}]})()
+
+        class Db:
+            def table(self, name): return Q(name)
+
+        status, body = kb_admin.handle('/kb/card-all', {'version_id': 'v1'}, Db(), None)
+        self.assertEqual((status, body), (200, {'approved': 2}))
+        self.assertIn(('update', {'status': 'approved'}), calls)
+        self.assertIn(('version_id', 'v1'), calls)
+        self.assertIn(('status', 'draft'), calls)
+        with self.assertRaises(kb_admin.KbError):
+            kb_admin.handle('/kb/card-all', {}, Db(), None)
+
+
 if __name__ == '__main__':
     unittest.main()

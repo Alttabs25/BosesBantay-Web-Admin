@@ -64,6 +64,15 @@ def handle(path, payload, database, models):
         return _tagalog_edit(payload, database, models)
     if path == '/kb/tagalog-fill':
         return _tagalog_fill(payload, database, models)
+    if path == '/kb/card-all':
+        version_id = payload.get('version_id')
+        if not isinstance(version_id, str):
+            raise KbError(400, 'Choose a version.')
+        # Every draft card was already checked against its section text by code at upload; this is the staff approval for all of them at once.
+        drafts = database.table('kb_cards').select('id').eq('version_id', version_id).eq('status', 'draft').execute().data
+        if drafts:
+            database.table('kb_cards').update({'status': 'approved'}).eq('version_id', version_id).eq('status', 'draft').execute()
+        return 200, {'approved': len(drafts)}
     if path == '/kb/publish':
         if not isinstance(payload.get('version_id'), str):
             raise KbError(400, 'Choose a version.')
