@@ -33,3 +33,8 @@
 .kb2-tl-head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
 .kb2-tl textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #c9d3e6; border-radius: 8px; font: inherit; resize: vertical; }
 .kb2-tl-fill { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin: 0 0 12px; }
+
+.kb2-facts { margin-top: 10px; font-size: 13px; }
+.kb2-facts ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.kb2-facts li { line-height: 1.4; }
+.kb2-facts q { display: block; margin-top: 2px; padding-left: 8px; border-left: 2px solid rgba(96, 140, 230, 0.5); color: var(--text-muted, #8a96ad); font-style: italic; quotes: none; }

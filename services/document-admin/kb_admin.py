@@ -53,7 +53,8 @@ def handle(path, payload, database, models):
         tagalog = database.table('kb_search_units').select('id,section_id,content,is_live,review_state').eq('version_id', version_id) \
             .eq('kind', 'summary').eq('language', 'tl').execute().data
         report = (database.table('kb_document_versions').select('parse_report').eq('id', version_id).limit(1).execute().data or [{}])[0].get('parse_report') or {}
-        return 200, {'sections': sections, 'cards': cards, 'tagalog': tagalog, 'tagalog_warnings': report.get('tagalog') or {}, 'enrich_errors': report.get('enrich_errors') or {}}
+        return 200, {'sections': sections, 'cards': cards, 'tagalog': tagalog, 'tagalog_warnings': report.get('tagalog') or {}, 'enrich_errors': report.get('enrich_errors') or {},
+                     'facts': report.get('facts') or {}, 'uncovered': report.get('uncovered') or {}}
     if path == '/kb/card':
         card_id, approve = payload.get('card_id'), payload.get('approve')
         if not isinstance(card_id, str) or not isinstance(approve, bool):

@@ -81,6 +81,9 @@ function Review({ version, canApprove, onChanged }) {
       {data.sections.map(s => <details key={s.id} className="kb2-section"><summary><span>{s.heading || 'Section'}</span>{s.is_boilerplate && <span className="kb2-pill">low priority</span>}{s.page_start && <span className="kb2-muted">p. {s.page_start}</span>}</summary>
         {s.summary && <p className="kb2-muted">{s.summary}</p>}<p className="kb2-text">{s.content}</p>
         {data.enrich_errors?.[s.id] && <div className="kb2-warn">{data.enrich_errors[s.id]}</div>}
+        {data.uncovered?.[s.id]?.length > 0 && <div className="kb2-warn">Not captured in any fact: {data.uncovered[s.id].join(', ')}. Check the card covers these.</div>}
+        {data.facts?.[s.id]?.length > 0 && <div className="kb2-facts"><strong>Facts found ({data.facts[s.id].length})</strong>
+          <ul>{data.facts[s.id].map((f, i) => <li key={i}><span className="kb2-pill">{f.type.replace('_', ' ')}</span> {f.value}{f.applies_to ? ` (${f.applies_to})` : ''}<q>{f.quote}</q></li>)}</ul></div>}
         {tagalogOf(s.id) && <TagalogSummary unit={tagalogOf(s.id)} warnings={data.tagalog_warnings?.[s.id]} version={version} canApprove={canApprove} onSaved={load} />}</details>)}</section>
   </div>
 }
