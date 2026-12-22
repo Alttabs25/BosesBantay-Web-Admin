@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Check, MoreHorizontal } from 'lucide-react'
 
 export const shortDate = value => value ? new Date(value).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : ''
@@ -53,6 +53,27 @@ export function Reading({ title, percent, since, children }) {
       </span>)}
     </span>
   </>
+}
+
+/** The white pill behind the chosen button of a segmented control. It slides when `at` changes and follows changes in width. */
+export function Thumb({ at }) {
+  const pill = useRef(null)
+  useLayoutEffect(() => {
+    const element = pill.current
+    const box = element.parentElement
+    const place = () => {
+      const chosen = box.querySelector('[aria-current], [aria-pressed=true]')
+      if (!chosen?.offsetWidth) return
+      element.style.setProperty('--x', `${chosen.offsetLeft}px`)
+      element.style.setProperty('--w', `${chosen.offsetWidth}px`)
+    }
+    place()
+    const watch = new ResizeObserver(place)
+    for (const button of box.querySelectorAll('button')) watch.observe(button)
+    const frame = requestAnimationFrame(() => element.classList.add('is-ready')) // the first placement does not slide
+    return () => { watch.disconnect(); cancelAnimationFrame(frame) }
+  }, [at])
+  return <i className="kb-thumb" ref={pill} aria-hidden="true" />
 }
 
 /** A small menu for the less common actions. `items`: [{ label, onSelect, danger }]. */

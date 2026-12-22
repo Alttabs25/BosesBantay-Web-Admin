@@ -11,6 +11,7 @@ import AddDocument from '../components/knowledge/AddDocument'
 import DocumentReview from '../components/knowledge/DocumentReview'
 import Library from '../components/knowledge/Library'
 import TryBot from '../components/knowledge/TryBot'
+import { Thumb } from '../components/knowledge/parts'
 import './KnowledgeBase.css'
 
 /** Two places: Documents (a list that opens one document) and Try the bot. The address holds where you are, so Back works. */
@@ -97,6 +98,7 @@ export default function KnowledgeBase() {
 
   return <div className="kb">
     <nav className="kb-places" aria-label="Barangay Bot">
+      <Thumb at={trying} />
       <button type="button" aria-current={trying ? undefined : 'page'} onClick={() => trying || docId ? back() : null}>Documents</button>
       <button type="button" aria-current={trying ? 'page' : undefined} onClick={() => { if (!trying) go({ view: 'try', version: lastScope.current?.id }) }}>Try the bot</button>
       {refreshing && docs && <span className="kb-refreshing" role="status" aria-label="Updating" />}
