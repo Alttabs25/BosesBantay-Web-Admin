@@ -456,14 +456,16 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 @media (max-width:1100px) { .kb-top-actions { flex:1 1 0; min-width:300px; } .kb .kb-places { grid-auto-columns:auto; } .kb .kb-places button { padding:0 16px; } }
 @media (max-width:520px) { .kb .kb-places { width:100%; grid-auto-columns:minmax(0,1fr); } .kb-top-actions { flex:none; flex-wrap:wrap; min-width:0; width:100%; } .kb .kb-top-actions .kb-search { flex:1 1 100%; } .kb-top-actions .kb-button { width:100%; } .kb-top-actions:empty { display:none; }
   .kb .kb-library-bar .kb-filters { gap:18px; width:100%; justify-content:space-between; } }
-/* Slim top cards: a thin frame around the controls. */
-.kb .kb-places, .kb-top-actions { padding:4px; border-radius:var(--radius-l); }
-.kb .kb-places { grid-auto-columns:minmax(140px,auto); }
-.kb .kb-places .kb-thumb { top:4px; bottom:4px; border-radius:11px; }
-.kb .kb-places button { min-height:44px; padding:0 22px; border-radius:11px; font-size:15px; }
-.kb .kb-top-actions { gap:4px; }
-.kb .kb-top-actions .kb-search input, .kb .kb-top-actions .kb-button { min-height:44px; height:44px; border-radius:11px; font-size:15px !important; }
-.kb .kb-top-actions .kb-button { padding:0 22px; }
+/* Top cards: an even frame around roomy controls. */
+.kb .kb-places, .kb-top-actions { padding:8px; border-radius:var(--radius-xl); }
+.kb .kb-places { grid-auto-columns:minmax(150px,auto); gap:6px; }
+.kb .kb-places .kb-thumb { top:8px; bottom:8px; border-radius:11px; }
+.kb .kb-places button { min-height:44px; padding:0 28px; border-radius:11px; font-size:15px; }
+.kb .kb-top-actions { gap:8px; }
+.kb .kb-top-actions .kb-search input, .kb .kb-top-actions .kb-button { min-height:46px; height:46px; border-radius:11px; font-size:15px !important; }
+.kb .kb-places button { min-height:46px; }
+.kb .kb-top-actions .kb-button { padding:0 30px; }
+.kb .kb-top-actions .kb-search input { padding-left:48px; padding-right:16px; } .kb .kb-top-actions .kb-search svg { left:19px; }
 @media (max-width:1100px) { .kb .kb-places { grid-auto-columns:auto; } }
 @media (max-width:520px) { .kb .kb-places { grid-auto-columns:minmax(0,1fr); } .kb .kb-places button, .kb .kb-top-actions .kb-search input, .kb .kb-top-actions .kb-button { min-height:44px; height:44px; } }
 .kb .kb-top { margin:14px 0 14px; }
