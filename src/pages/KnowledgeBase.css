@@ -132,7 +132,7 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 .kb-file { padding:14px 16px; border-radius:var(--radius); background:var(--flat); color:var(--body); font-size:15px; overflow-wrap:anywhere; }
 
 /* One document: a bar, the list of sections, and the section being worked on. Each floats on its own. */
-.kb-review { display:flex; flex-direction:column; gap:16px; padding-top:20px; }
+.kb-review { display:flex; flex-direction:column; gap:16px; padding-top:14px; }
 .kb-review-head { display:flex; flex-wrap:wrap; gap:14px; align-items:stretch; }
 /* Three cards side by side: what it is, where it stands, what you can do. */
 .kb-review-card, .kb-review-head > .kb-actions { min-height:var(--bar); padding:14px var(--gutter); border-radius:var(--radius-xl); background:var(--panel); box-shadow:var(--float); box-sizing:border-box; }
@@ -469,6 +469,20 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 @media (max-width:1100px) { .kb .kb-places { grid-auto-columns:auto; } }
 @media (max-width:520px) { .kb .kb-places { grid-auto-columns:minmax(0,1fr); } .kb .kb-places button, .kb .kb-top-actions .kb-search input, .kb .kb-top-actions .kb-button { min-height:44px; height:44px; } }
 .kb .kb-top { margin:14px 0 14px; }
+/* The open document's header uses the same frame as the documents screen: 8px on every side, 46px controls. */
+.kb .kb-review-head { gap:14px; }
+.kb .kb-review-head > .kb-review-card, .kb .kb-review-head > .kb-actions { min-height:62px; padding:8px; }
+.kb .kb-review-card.is-title { gap:14px; }
+/* Both text blocks are exactly as tall as the buttons, so every card sits 8px from its border all round. */
+.kb .kb-review-title, .kb .kb-review-col { display:flex; flex-direction:column; justify-content:center; gap:2px; height:46px; }
+.kb .kb-review-title h2 { font-size:19px; line-height:24px; } .kb .kb-review-title > div { margin:0; line-height:18px; }
+.kb .kb-review-head .kb-icon-button { width:46px; height:46px; min-height:46px; border-radius:11px; }
+.kb .kb-review-head > .kb-review-card.is-facts { gap:0; padding:8px 20px; }
+.kb .kb-review-col > span { line-height:16px; } .kb .kb-review-col > div { min-height:0; line-height:24px; height:24px; } .kb .kb-review-col { align-self:center; align-items:flex-start; }
+.kb .kb-review-col .kb-progress-track { top:calc(100% - 1px); }
+.kb .kb-review-col + .kb-review-col { margin-left:20px; padding-left:20px; }
+.kb .kb-review-head > .kb-actions { gap:8px; align-items:center; }
+.kb .kb-review-head > .kb-actions .kb-button { height:46px; min-height:46px; border-radius:11px; font-size:15px !important; }
 /* Motion. Only movement and fading, so long lists stay smooth to scroll. */
 @keyframes kb-forward { from { opacity:0; transform:translateX(26px); } }
 @keyframes kb-backward { from { opacity:0; transform:translateX(-26px); } }
