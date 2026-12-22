@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { MoreHorizontal } from 'lucide-react'
+import { Check, MoreHorizontal } from 'lucide-react'
 
 export const shortDate = value => value ? new Date(value).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : ''
 
@@ -16,23 +16,45 @@ export function Progress({ done, total, label }) {
 
 // A new version can be typed in other capitals than the document it belongs to.
 export const sameName = (a, b) => a?.trim().toLowerCase() === b?.trim().toLowerCase()
-const STAGES = [['parse', 'Reading the file'], ['enrich', 'Understanding sections'], ['embed', 'Preparing search']]
+const STAGES = [['parse', 'Read', 'Reading the file'], ['enrich', 'Understand', 'Understanding sections'], ['embed', 'Prepare', 'Preparing search']]
+const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 
-/** An upload's real stage as the document service reports it. Only the middle stage can be measured: sections done of all sections. */
-export function Reading({ title, percent }) {
+/** Seconds since the upload started, ticking. */
+function useElapsed(since) {
+  const [now, setNow] = useState(Date.now)
+  const [shownAt] = useState(Date.now)
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer) }, [])
+  const from = Date.parse(since) || shownAt
+  return Math.max(0, Math.floor((now - from) / 1000))
+}
+
+/**
+ * A document being read: the real stage as the document service reports it, and the time it has taken.
+ * Only the middle stage can be measured (sections done of all sections), so only then is there a number.
+ */
+export function Reading({ title, percent, since, children }) {
   const mine = percent && sameName(percent.title, title) ? percent : null
+  const seconds = useElapsed(since)
   // A document service not yet restarted reports only the number; 10 and up is the section work.
   const stage = mine && (mine.stage || (mine.percent >= 90 ? 'embed' : mine.percent >= 10 ? 'enrich' : 'parse'))
-  const at = Math.max(0, STAGES.findIndex(([key]) => key === (stage === 'done' ? 'embed' : stage)))
-  const label = mine ? STAGES[at][1] : 'Sending the file'
-  // The service counts 10 to 70 across the sections. None done yet (the model is still loading) counts as unmeasured, so the bar keeps moving.
+  const at = !mine ? -1 : stage === 'done' ? STAGES.length : Math.max(0, STAGES.findIndex(([key]) => key === stage))
+  const label = !mine ? 'Sending the file' : STAGES[Math.min(at, STAGES.length - 1)][2]
+  // The service counts 10 to 70 across the sections. None done yet (the model is still loading) counts as unmeasured, so the ring keeps turning.
   const done = stage === 'enrich' ? Math.min(100, Math.round((mine.percent - 10) / 0.6)) : 0
   const part = done > 0 ? done : null
-  return <span className="kb-reading" role="progressbar" aria-label={`${label}: ${title}`} {...(part === null ? {} : { 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': part })}>
-    <span className="kb-stage-label">{label}{mine && <small>Step {at + 1} of {STAGES.length}</small>}</span>
-    {part !== null && <span className="kb-progress-count">{part}%</span>}
-    <span className={`kb-track ${part === null ? 'is-moving' : ''}`} aria-hidden="true"><b style={part === null ? undefined : { width: `${part}%` }} /></span>
-  </span>
+  return <>
+    <span className={`kb-ring ${part === null ? 'is-turning' : ''}`} role="progressbar" aria-label={`${label}: ${title}`} {...(part === null ? {} : { 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': part })}>
+      <svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" /><circle cx="18" cy="18" r="16" pathLength="100" strokeDasharray={`${part ?? 24} 100`} /></svg>
+      {part !== null && <b className="kb-progress-count">{part}<small>%</small></b>}
+    </span>
+    <span className="kb-reading">
+      {children}
+      <span className="kb-steps">{STAGES.map(([key, short, long], i) => <span key={key} className={i < at ? 'is-done' : i === at ? 'is-now kb-stage-label' : ''} aria-current={i === at ? 'step' : undefined}>
+        <i aria-hidden="true">{i < at && <Check size={11} strokeWidth={3.5} />}</i>{i === at ? long : short}</span>)}
+        {!mine && <span className="kb-sending kb-stage-label">{label}</span>}</span>
+    </span>
+    <time className="kb-elapsed" aria-label="Time taken">{clock(seconds)}</time>
+  </>
 }
 
 /** A small menu for the less common actions. `items`: [{ label, onSelect, danger }]. */
