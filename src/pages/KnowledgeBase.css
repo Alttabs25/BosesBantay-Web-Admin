@@ -139,19 +139,15 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 .kb-review-col { display:grid; align-content:center; gap:6px; align-self:stretch; padding:0 24px; border-left:1px solid var(--line); }
 .kb-review-col.is-status { grid-area:status; min-width:120px; } .kb-review-col.is-checked { grid-area:checked; min-width:170px; border-right:1px solid var(--line); }
 .kb .kb-review-col > span { font-size:11.5px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--soft); }
-.kb-review-col { grid-template-columns:44px auto; grid-template-areas:'mark label' 'mark value'; column-gap:12px; row-gap:0; justify-content:start; }
-.kb-review-col > span { grid-area:label; align-self:end; } .kb-review-col > div { grid-area:value; align-self:start; }
-.kb-mark, .kb-ring { grid-area:mark; align-self:center; width:44px; height:44px; }
-/* Status and Checked share one shape: a round mark, then a small label over a large value. */
-.kb-mark { display:grid; place-items:center; border-radius:50%; background:var(--flat); } .kb-mark::after { content:''; width:12px; height:12px; border-radius:50%; background:#6c82a3; }
-.kb-mark.is-live { background:var(--green-tint); } .kb-mark.is-live::after { background:var(--green); }
-.kb-mark.is-ready, .kb-mark.is-processing { background:var(--sky); } .kb-mark.is-ready::after, .kb-mark.is-processing::after { background:var(--mark); }
-.kb-mark.is-failed { background:var(--red-tint); } .kb-mark.is-failed::after { background:var(--red); }
+.kb-review-col { grid-template-columns:auto auto; grid-template-areas:'label label' 'mark value'; column-gap:8px; row-gap:2px; justify-content:start; }
+.kb-review-col > span { grid-area:label; } .kb-review-col > div { grid-area:value; min-height:26px; display:flex; align-items:center; }
+.kb-review-col.is-status > div, .kb-review-col.is-checked > div:nth-child(2) { grid-column:1 / -1; grid-row:2; }
+.kb-ring { grid-area:mark; align-self:center; width:18px; height:18px; }
 .kb-ring { fill:none; stroke-width:5; transform:rotate(-90deg); } .kb-ring circle { stroke:#cbd7ee; } .kb-ring circle + circle { stroke:var(--blue); stroke-linecap:round; transition:stroke-dasharray .8s var(--glide); }
 .kb-review-col.is-full .kb-ring circle + circle { stroke:var(--green); }
-.kb .kb-review-col .kb-state { min-height:0; padding:0; background:none; box-shadow:none; font-size:18px; font-weight:700; color:var(--ink); } .kb .kb-review-col .kb-state i { display:none; }
+.kb .kb-review-col .kb-state { min-height:0; padding:0; background:none; box-shadow:none; font-size:16px; font-weight:600; color:var(--ink); }
 .kb-review-col .kb-progress { margin:0; } .kb-review-col .kb-progress-track { position:absolute; width:1px; height:1px; min-width:0; overflow:hidden; clip-path:inset(50%); }
-.kb .kb-review-col .kb-progress-count { font-size:18px; font-weight:500; } .kb .kb-review-col .kb-progress-count b { font-weight:700; }
+.kb .kb-review-col .kb-progress-count { font-size:16px; font-weight:500; } .kb .kb-review-col .kb-progress-count b { font-weight:700; }
 .kb-review-col { position:relative; }
 .kb-review-title { grid-area:title; min-width:0; display:grid; gap:4px; } .kb-review-title h2 { font-size:24px; overflow-wrap:anywhere; }
 .kb-review-title > div { display:flex; align-items:center; flex-wrap:wrap; row-gap:4px; font-size:14px; color:var(--soft); }
@@ -390,7 +386,6 @@ button.kb-queue-card:hover { background:#f6f9fe; }
   .kb-library-bar { padding:0 0 16px; border:0; background:none; } .kb-filters { order:3; width:100%; box-sizing:border-box; background:#cbd7ee; } .kb-filters button { flex:1 1 auto; padding:0 8px; color:#2b3a58; } .kb-search { flex:1; margin-left:0; }
   .kb-work-head { position:static; backdrop-filter:none; }
   .kb-review-head { grid-template-columns:auto minmax(0,1fr) minmax(0,1fr); grid-template-areas:'back title title' 'status status checked' 'actions actions actions'; row-gap:14px; } .kb-review-head > .kb-actions { width:100%; }
-  .kb .kb-review-col { grid-template-columns:36px auto; column-gap:8px; } .kb-mark, .kb-ring { width:36px; height:36px; }
   .kb-review-col { padding:12px 0 0; border:0; border-top:1px solid var(--line); } .kb-review-col.is-checked { min-width:0; padding-left:16px; border-right:0; } .kb-review-head > .kb-actions .kb-button { flex:1; }
   .kb-review-body { grid-template-columns:minmax(0,1fr); }
   .kb-outline { padding:0 var(--gutter) var(--gutter); } .kb-outline-head { margin:0 calc(var(--gutter) * -1); padding:0 var(--gutter); } .kb-removed { padding-inline:0; } .kb-outline-foot { min-height:0; margin-top:0; padding-block:14px; } .kb-outline ol { display:none; } .kb-outline-select { display:block; width:100%; min-height:48px; }
