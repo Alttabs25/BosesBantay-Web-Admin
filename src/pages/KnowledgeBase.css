@@ -328,7 +328,7 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 .kb::-webkit-scrollbar-thumb, .kb *::-webkit-scrollbar-thumb { border:3px solid transparent; border-radius:99px; background:#c3d0e6; background-clip:content-box; }
 .kb::-webkit-scrollbar-button, .kb *::-webkit-scrollbar-button { display:none !important; width:0; height:0; }
 
-.kb-panel, .kb-review-head, .kb-outline, .kb-stage, .kb-chat, .kb-behind section { animation:kb-settle .6s var(--glide) backwards; }
+.kb-top, .kb-panel, .kb-review-head, .kb-outline, .kb-stage, .kb-chat, .kb-behind section { animation:kb-settle .6s var(--glide) backwards; }
 .kb-queue, .kb-outline, .kb-behind section { animation-delay:70ms; } .kb-stage, .kb-behind section + section { animation-delay:130ms; }
 [role=status] > .kb-panel, [role=status] > :is(.kb-outline,.kb-stage) { animation:none; }
 .kb-table tbody tr, .kb-queue li, .kb-outline li { animation:kb-rise .55s var(--glide) calc(60ms + min(var(--i, 0), 9) * 35ms) backwards; }
@@ -425,15 +425,16 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 }
 .kb tr.kb-doc > * { transition:background-color .25s, border-color .25s; }
 .kb .kb-doc:hover .kb-doc-name { color:var(--blue-dark); }
-/* The top row is the page: where you are on the left, the main action on the right. The list's own tools sit on its card. */
-.kb-top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin:20px 0 16px; }
-.kb .kb-places { gap:12px; margin:0; padding:0; background:none; box-shadow:none; }
-.kb .kb-places .kb-thumb { display:none; }
-.kb .kb-places button { min-height:52px; padding:0 30px; border-radius:var(--radius-xl); background:var(--panel); box-shadow:var(--float); }
-.kb .kb-places button[aria-current] { background:var(--blue); color:#fff; }
-.kb-top-actions .kb-button { min-height:52px; padding:0 28px; border-radius:var(--radius-xl); box-shadow:var(--float); }
+/* One bar for the page: a sliding switch for where you are, the main action opposite. */
+.kb-top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin:20px 0 16px; padding:10px; border-radius:var(--radius-xl); background:var(--panel); box-shadow:var(--float); }
+.kb .kb-places { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(150px,auto); gap:4px; margin:0; padding:4px; border-radius:var(--radius-l); background:var(--flat); box-shadow:inset 0 0 0 1px var(--line); }
+.kb .kb-places .kb-thumb { display:block; top:4px; bottom:4px; border-radius:var(--radius); background:var(--blue); box-shadow:0 8px 18px -10px #1a4cae; }
+.kb .kb-places button { min-height:40px; padding:0 24px; border-radius:var(--radius); background:none; box-shadow:none; font-size:15px; font-weight:600; color:var(--soft); }
+.kb .kb-places button:hover { color:var(--ink); } .kb .kb-places button[aria-current] { background:none; color:#fff; }
+.kb .kb-places .kb-refreshing { position:absolute; }
+.kb-top-actions .kb-button { min-height:48px; padding:0 26px; border-radius:var(--radius-l); }
 @media (max-width:639px) { .kb .kb-top { margin:14px 0; } }
-@media (max-width:520px) { .kb .kb-places, .kb-top-actions, .kb-top-actions .kb-button { width:100%; } .kb-top-actions:empty { display:none; } }
+@media (max-width:520px) { .kb .kb-places { width:100%; grid-auto-columns:minmax(0,1fr); } .kb-top-actions, .kb-top-actions .kb-button { width:100%; } .kb-top-actions:empty { display:none; } }
 /* Motion. Only movement and fading, so long lists stay smooth to scroll. */
 @keyframes kb-forward { from { opacity:0; transform:translateX(26px); } }
 @keyframes kb-backward { from { opacity:0; transform:translateX(-26px); } }
