@@ -70,7 +70,6 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
   const progress = progressOf(items)
   const current = items.find(item => item.id === sectionId) || items.find(item => item.state === 'todo') || items[0]
   const at = items.indexOf(current)
-  const clean = items.filter(item => item.state === 'todo' && !item.flagged)
   const archived = doc.status === 'archived'
 
   // Stay on the section being worked on: without this, finishing the first unchecked one would jump by itself.
@@ -122,11 +121,6 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
   }
   const use = (kind, row) => attempt('use', () => kind === 'card' ? saveCard(row, true) : saveTagalog(row, true))
   const skip = (kind, row) => attempt('skip', () => kind === 'card' ? saveCard(row, false) : saveTagalog(row, false))
-  async function approveClean() {
-    let count = 0
-    await attempt('several', async () => { for (const item of clean) { await approveItem(item); count++ } })
-    if (count) showToast(`${plural(count, 'section')} approved`)
-  }
   async function act(name, path, body, message) {
     if (await attempt(name, () => documentRequest(path, body))) { showToast(message); await onChanged(); return true }
     return false
@@ -219,7 +213,6 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
           })}</ol>
           {comparison?.removed.length > 0 && <details className="kb-removed"><summary>Removed ({comparison.removed.length})</summary><ul>{comparison.removed.map((name, i) => <li key={i}>{name}</li>)}</ul></details>}
           <select className="kb-outline-select" aria-label="Section" value={current.id} onChange={event => open(event.target.value)}>{listed.map(item => <option key={item.id} value={item.id}>{item.state === 'done' ? '✓ ' : item.flagged ? '! ' : item.state === 'todo' ? '• ' : ''}{item.section.heading || 'Untitled section'}</option>)}</select>
-          {canApprove && clean.length > 1 && <div className="kb-outline-foot"><button type="button" className="kb-button kb-bulk" disabled={Boolean(busy)} onClick={() => setConfirm({ title: `Approve ${clean.length} sections?`, message: 'These have nothing flagged. Flagged sections stay for you to read.', label: 'Approve', danger: false, run: approveClean })}>{busy === 'several' ? 'Approving…' : `Approve ${clean.length} with nothing flagged`}</button></div>}
         </nav>
         <div className="kb-stage">
           <SectionWork key={`${current.id}:${comparison ? 'compared' : ''}`} change={comparison?.changes[current.id]} onAsk={!archived && (canAdd || version.status === 'published') ? text => onTry(version, text) : null} item={current} data={ready} canApprove={canApprove && !archived} edits={edits} onEdit={edit} onUse={use} onSkip={skip} busy={Boolean(busy)} errors={errors} headingRef={heading} />

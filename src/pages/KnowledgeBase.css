@@ -200,11 +200,6 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 .kb .kb-outline .kb-filters .kb-thumb { top:3px; bottom:3px; border-radius:7px; }
 .kb .kb-outline .kb-filters span, .kb .kb-outline .kb-filters button[aria-pressed=true] span { min-width:0; height:auto; margin-left:6px; padding:0; background:none; font-size:12.5px; font-weight:500; color:var(--soft); vertical-align:0; }
 /* As tall as the Previous and Next bar beside it, so the two line up. */
-.kb-outline-foot { display:flex; align-items:center; flex:none; min-height:0; margin:auto calc(var(--gutter) * -1) calc(var(--gutter) * -1); padding:6px 8px; border-top:1px solid var(--line); border-radius:0 0 var(--radius-xl) var(--radius-xl); background:#fff; box-sizing:border-box; }
-/* A quiet one-line action, so the list above keeps the room. */
-.kb .kb-outline-foot .kb-button { width:100%; min-height:34px; padding-block:4px; border:0; background:none; box-shadow:none; font-size:13.5px; font-weight:600; color:var(--blue); }
-.kb .kb-outline-foot .kb-button:hover:not(:disabled) { background:var(--flat); }
-.kb-outline:has(> .kb-outline-foot):not(:has(> .kb-removed)) ol { margin-bottom:-14px; }
 .kb-outline em { display:inline-block; margin-left:8px; padding:1px 8px; border-radius:var(--radius); background:var(--flat); font-style:normal; font-size:12.5px; font-weight:600; color:var(--blue-dark); }
 .kb-removed { padding:0; font-size:14px; color:var(--soft); } .kb-removed summary { cursor:pointer; padding:4px 0; } .kb-removed li { padding:4px 0 4px 14px; }
 .kb-outline-select { display:none; }
@@ -347,6 +342,7 @@ button.kb-queue-card:hover { background:#f6f9fe; }
   .kb > .kb-review, .kb > .kb-fill { flex:1 1 0; min-height:440px; }
   .kb-review-body { flex:1; min-height:0; grid-template-columns:clamp(290px,24%,380px) minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
   .kb-outline { min-height:0; } .kb-outline ol { flex:1 1 0; }
+  .kb-outline:not(:has(> .kb-removed)) { padding-bottom:0; } .kb-outline:not(:has(> .kb-removed)) ol { border-radius:0 0 var(--radius-xl) var(--radius-xl); }
   .kb-stage { min-height:0; } .kb-work { flex:1; min-height:0; }
   /* The buttons float over the lower right; the text under them has room to scroll clear. */
   .kb-stage-bar { position:absolute; right:26px; bottom:18px; left:auto; max-width:calc(100% - 44px); min-height:0; padding:12px; box-shadow:var(--float), 0 18px 40px -18px #0b1a3680; }
@@ -394,7 +390,7 @@ button.kb-queue-card:hover { background:#f6f9fe; }
   .kb-review-head { gap:10px; } .kb-review-card, .kb-review-head > .kb-actions { width:100%; } .kb-review-card.is-title { flex-basis:100%; }
   .kb-review-head > .kb-actions .kb-button { flex:1; }
   .kb-review-body { grid-template-columns:minmax(0,1fr); }
-  .kb-outline { padding:0 var(--gutter) var(--gutter); } .kb-outline-head { margin:0 calc(var(--gutter) * -1); padding:0 var(--gutter); } .kb-removed { padding-inline:0; } .kb-outline-foot { margin-top:0; } .kb-outline ol { display:none; } .kb-outline-select { display:block; width:100%; min-height:48px; }
+  .kb-outline { padding:0 var(--gutter) var(--gutter); } .kb-outline-head { margin:0 calc(var(--gutter) * -1); padding:0 var(--gutter); } .kb-removed { padding-inline:0; } .kb-outline ol { display:none; } .kb-outline-select { display:block; width:100%; min-height:48px; }
   .kb-try { grid-template-columns:minmax(0,1fr); height:auto; } .kb-chat { height:calc(100vh - 200px); min-height:440px; } .kb-behind { overflow:visible; }
 }
 @media (max-width:639px) {
