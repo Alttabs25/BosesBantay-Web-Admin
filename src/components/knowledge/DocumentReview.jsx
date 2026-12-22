@@ -181,8 +181,10 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
           : version && <span>Version {version.version_no}</span>}
           {version?.page_count > 0 && <span>{plural(version.page_count, 'page')}</span>}
           {(version?.published_at || version?.created_at) && <span>{shortDate(version.published_at || version.created_at)}</span>}</div></div>
-      <div className="kb-review-col is-status"><span>Status</span><div><State state={stateKey}>{stateLabel}</State></div></div>
-      <div className="kb-review-col is-checked"><span>Checked</span><div>{progress.total > 0 ? <Progress {...progress} label="Sections checked" /> : '–'}</div></div>
+      <div className="kb-review-col is-status"><i className={`kb-mark is-${stateKey}`} aria-hidden="true" /><span>Status</span><div><State state={stateKey}>{stateLabel}</State></div></div>
+      <div className={`kb-review-col is-checked ${progress.total > 0 && progress.done === progress.total ? 'is-full' : ''}`}>
+        <svg className="kb-ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" />{progress.done > 0 && <circle cx="22" cy="22" r="19" pathLength="100" strokeDasharray={`${progress.done / progress.total * 100} 100`} />}</svg>
+        <span>Checked</span><div>{progress.total > 0 ? <Progress {...progress} label="Sections checked" /> : '–'}</div></div>
       <div className="kb-actions">
         {checking && ready && <span className="kb-refreshing is-inline" role="status" aria-label="Updating" />}
         {version && !archived && (canAdd || version.status === 'published') && <button type="button" className="kb-button" onClick={() => onTry(version)}>Try the bot</button>}
