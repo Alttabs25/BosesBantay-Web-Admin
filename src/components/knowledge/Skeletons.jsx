@@ -27,7 +27,7 @@ export function ReviewSkeleton() {
 
 export function WorkspaceSkeleton() {
   return <div className="kb-review">
-    <div className="kb-review-head"><div className="kb-review-title"><Bar w="100%" h={12} /><Bar w={260} h={24} /><Bar w={140} /></div></div>
+    <div className="kb-review-head"><div className="kb-crumb"><Bar w={96} /></div><h2><Bar w={280} h={24} /></h2><div className="kb-facts">{[0, 1, 2].map(i => <Bar key={i} w={84} h={30} />)}</div></div>
     <ReviewSkeleton />
   </div>
 }

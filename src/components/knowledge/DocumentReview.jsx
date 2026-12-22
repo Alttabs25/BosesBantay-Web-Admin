@@ -175,11 +175,8 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
 
   return <div className="kb-review">
     <header className="kb-review-head">
-      <div className="kb-review-title">
-        <button type="button" className="kb-crumb" aria-label="Back to documents" onClick={onBack}><ArrowLeft size={16} />Documents</button>
-        <h2>{doc.title}</h2>
-        <div>{versions.length > 1 ? <select aria-label="Version" value={shown} onChange={event => onGo({ v: event.target.value, s: null })}>{versions.map(v => <option key={v.id} value={v.id}>Version {v.version_no}{v === live ? ' (live)' : ''}, {shortDate(v.published_at || v.created_at)}</option>)}</select>
-          : version && <span className="kb-quiet">Version {version.version_no}</span>}<State state={stateKey}>{stateLabel}</State></div></div>
+      <button type="button" className="kb-crumb" aria-label="Back to documents" onClick={onBack}><ArrowLeft size={16} />Documents</button>
+      <h2>{doc.title}</h2>
       <div className="kb-actions">
         {checking && ready && <span className="kb-refreshing is-inline" role="status" aria-label="Updating" />}
         {version && !archived && (canAdd || version.status === 'published') && <button type="button" className="kb-button" onClick={() => onTry(version)}>Try the bot</button>}
@@ -187,6 +184,13 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
         {canApprove && !archived && ['ready', 'superseded'].includes(version?.status) && <button type="button" className={`kb-button ${!ready || unchecked ? 'is-outline' : 'is-primary'}`} disabled={!ready || Boolean(busy)} onClick={publish}>{version.status === 'superseded' ? 'Make live' : 'Publish'}</button>}
         <Menu label="More actions" items={menu} />
       </div>
+      <dl className="kb-facts">
+        <div><dt>Status</dt><dd><State state={stateKey}>{stateLabel}</State></dd></div>
+        {version && <div><dt>Version</dt><dd>{versions.length > 1 ? <select aria-label="Version" value={shown} onChange={event => onGo({ v: event.target.value, s: null })}>{versions.map(v => <option key={v.id} value={v.id}>Version {v.version_no}{v === live ? ' (live)' : ''}, {shortDate(v.published_at || v.created_at)}</option>)}</select>
+          : version?.version_no}</dd></div>}
+        {version?.page_count > 0 && <div><dt>Pages</dt><dd>{version.page_count}</dd></div>}
+        {(version?.published_at || version?.created_at) && <div><dt>{version.published_at ? 'Published' : 'Added'}</dt><dd>{shortDate(version.published_at || version.created_at)}</dd></div>}
+      </dl>
     </header>
     {(version?.parse_report?.warnings || []).map((warning, i) => <p key={i} className="kb-look">{warning}</p>)}
     {failed && ready && <p className="kb-problem" role="alert">{failed} <button type="button" className="kb-link" onClick={() => load({ fresh: true })}>Try again</button></p>}
