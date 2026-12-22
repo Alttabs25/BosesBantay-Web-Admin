@@ -37,23 +37,21 @@ export function Reading({ title, percent, since, children }) {
   const seconds = useElapsed(since)
   // A document service not yet restarted reports only the number; 10 and up is the section work.
   const stage = mine && (mine.stage || (mine.percent >= 90 ? 'embed' : mine.percent >= 10 ? 'enrich' : 'parse'))
-  const at = !mine ? -1 : stage === 'done' ? STAGES.length : Math.max(0, STAGES.findIndex(([key]) => key === stage))
+  const at = !mine ? 0 : stage === 'done' ? STAGES.length : Math.max(0, STAGES.findIndex(([key]) => key === stage))
   const label = !mine ? 'Sending the file' : STAGES[Math.min(at, STAGES.length - 1)][2]
-  // The service counts 10 to 70 across the sections. None done yet (the model is still loading) counts as unmeasured, so the ring keeps turning.
+  // The service counts 10 to 70 across the sections. None done yet (the model is still loading) counts as unmeasured, so the bar keeps moving.
   const done = stage === 'enrich' ? Math.min(100, Math.round((mine.percent - 10) / 0.6)) : 0
   const part = done > 0 ? done : null
   return <>
-    <span className={`kb-ring ${part === null ? 'is-turning' : ''}`} role="progressbar" aria-label={`${label}: ${title}`} {...(part === null ? {} : { 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': part })}>
-      <svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" /><circle cx="18" cy="18" r="16" pathLength="100" strokeDasharray={`${part ?? 24} 100`} /></svg>
-      {part !== null && <b className="kb-progress-count">{part}<small>%</small></b>}
-    </span>
-    <span className="kb-reading">
-      {children}
-      <span className="kb-steps">{STAGES.map(([key, short, long], i) => <span key={key} className={i < at ? 'is-done' : i === at ? 'is-now kb-stage-label' : ''} aria-current={i === at ? 'step' : undefined}>
-        <i aria-hidden="true">{i < at && <Check size={11} strokeWidth={3.5} />}</i>{i === at ? long : short}</span>)}
-        {!mine && <span className="kb-sending kb-stage-label">{label}</span>}</span>
-    </span>
+    {children}
     <time className="kb-elapsed" aria-label="Time taken">{clock(seconds)}</time>
+    <span className="kb-reading" role="progressbar" aria-label={`${label}: ${title}`} {...(part === null ? {} : { 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': part })}>
+      {STAGES.map(([key, short], i) => <span key={key} className={i < at ? 'kb-step is-done' : i === at ? `kb-step is-now ${part === null ? 'is-moving' : ''}` : 'kb-step'} aria-current={i === at ? 'step' : undefined}>
+        <span className="kb-track" aria-hidden="true"><b style={i === at && part !== null ? { width: `${part}%` } : undefined} /></span>
+        <span className="kb-step-name">{i < at && <Check size={14} strokeWidth={3} aria-hidden="true" />}<span className={i === at ? 'kb-stage-label' : undefined}>{i === at ? label : short}</span>
+          {i === at && part !== null && <span className="kb-progress-count">{part}%</span>}</span>
+      </span>)}
+    </span>
   </>
 }
 
