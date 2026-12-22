@@ -34,8 +34,8 @@ function Row({ doc, state, percent, order, onOpen }) {
     <th scope="row">{name}<span className="kb-doc-about">{about(version)}</span></th>
     <td data-label="Status"><State state={state.state}>{state.label}</State></td>
     <td data-label="Checked"><Checked title={doc.title} review={version?.review} group={state.group} /></td>
-    <td data-label="Date" className="kb-mono">{dated(version)}</td>
-    <td className="kb-doc-action"><button type="button" className="kb-button is-go" aria-label={`${action} ${doc.title}`} onFocus={load} onClick={event => { event.stopPropagation(); onOpen(doc) }}>{action}<ArrowRight size={16} aria-hidden="true" /></button></td>
+    <td data-label="Date" className="kb-date">{dated(version)}</td>
+    <td className="kb-doc-action"><button type="button" className="kb-go" aria-label={`${action} ${doc.title}`} onFocus={load} onClick={event => { event.stopPropagation(); onOpen(doc) }}><ArrowRight size={19} aria-hidden="true" /></button></td>
   </tr>
 }
 
@@ -45,8 +45,8 @@ function NeedsYou({ rows, onOpen }) {
     <h2>Needs you <span className="kb-badge">{rows.length}</span></h2>
     <ul>{rows.map(({ doc, state: { state, label, version } }, i) => {
       const review = version?.review
-      const body = <><span className="kb-queue-top"><State state={state}>{label}</State><span className="kb-mono">{dated(version)}</span></span>
-        <strong>{doc.title}</strong><span className="kb-doc-about">{review?.total ? `${review.done} of ${review.total} checked` : about(version)}</span></>
+      const body = <><strong>{doc.title}</strong>
+        {state === 'failed' ? <State state={state}>{label}</State> : <span className="kb-doc-about">{review?.total ? `${review.done} of ${review.total} checked` : about(version)}</span>}</>
       const action = state === 'ready' ? 'Review' : 'Open'
       return <li key={doc.id} style={{ '--i': i }}>{i === 0 ? <div className="kb-queue-card is-first">{body}<button type="button" className="kb-button is-primary" aria-label={`${action} ${doc.title}`} onClick={() => onOpen(doc)}>{action}</button></div>
         : <button type="button" className="kb-queue-card" onClick={() => onOpen(doc)}>{body}</button>}</li>
