@@ -128,7 +128,8 @@ def serve(root, port):
         raise SystemExit('Set --rag-root to the existing rag-bot folder.')
     sys.path.insert(0, str(root))
     import config
-    host, problems = pick_ollama(config.OLLAMA_HOST, config.CHAT_MODEL, config.EMBED_MODEL)
+    upload_model = getattr(config, 'INGEST_MODEL', config.CHAT_MODEL)
+    host, problems = pick_ollama(config.OLLAMA_HOST, upload_model, config.EMBED_MODEL)
     if host is None:
         raise SystemExit('Document service cannot start.\n' + '\n'.join(problems))
     if host.rstrip('/') != config.OLLAMA_HOST.rstrip('/'):
@@ -438,6 +439,7 @@ def serve(root, port):
         do_POST = handle_request
 
     print(f'Document admin listening on http://127.0.0.1:{port}', flush=True)
+    print(f"Uploads use {upload_model}; Tagalog translator: {os.getenv('BB_TL_TRANSLATOR') or os.getenv('TL_TRANSLATOR') or 'none'}", flush=True)
     ThreadingHTTPServer(('127.0.0.1', port), Handler).serve_forever()
 
 if __name__ == '__main__':
