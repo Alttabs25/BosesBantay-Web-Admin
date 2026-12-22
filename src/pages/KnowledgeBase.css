@@ -7,7 +7,7 @@
 @font-face { font-family:'KB Inter'; font-weight:700; font-display:swap; src:url('../assets/fonts/Inter_700Bold.ttf') format('truetype'); }
 .kb {
   --navy:#0d2458; --blue-dark:#123a86; --blue:#1a4cae; --azure:#9dbdf5; --sky:#e9f0fc; --ice:#f7f9fd;
-  --ink:#0b1a36; --body:#2f3f5c; --soft:#57667f; --line:#dde5f2; --field:#ccd7ea; --panel:#fff; --flat:#f1f5fb; --hover:#e7eefa;
+  --ink:#0a1733; --body:#33415c; --soft:#5d6a85; --line:#dde5f2; --field:#ccd7ea; --panel:#fff; --flat:#f1f5fb; --hover:#e7eefa;
   --green:#127a4a; --green-ink:#0c5433; --green-tint:#e7f5ee; --mark:#3a74dd; --mark-ink:#153e8f; --mark-tint:#e9f0fc; --teal:#2b7fc4; --red:#bd352c; --red-ink:#85201a; --red-tint:#fbeceb;
   --glide:cubic-bezier(.22,1,.36,1); --spring:linear(0, .32 9%, .74 19%, .96 28%, 1.035 37%, 1.04 45%, 1.012 61%, .998 78%, 1);
   --radius:10px; --radius-l:14px; --radius-xl:18px; --gutter:24px; --bar:84px; --head:68px;
@@ -255,6 +255,28 @@ button.kb-queue-card:hover { border-color:var(--blue); background:#f6f9fe; }
 @keyframes kb-unfold { from { opacity:0; transform:scale(.92) translateY(-8px); } }
 @keyframes kb-say { from { opacity:0; transform:translateY(12px) scale(.94); } }
 @keyframes kb-dot { 0%, 60%, 100% { transform:none; opacity:.45; } 30% { transform:translateY(-5px); opacity:1; } }
+/* Three levels of text: ink for names and titles, body for reading, soft for facts about them. Blue is only for what acts. */
+.kb h2, .kb h3, .kb h4 { color:var(--ink); font-weight:700; text-wrap:balance; }
+.kb .kb-queue h2, .kb .kb-behind section[aria-label=Sources] h3 { color:#fff; }
+.kb .kb-queue h2, .kb .kb-behind h3, .kb .kb-outline-head strong { font-size:17px; font-weight:700; letter-spacing:-.016em; }
+.kb .kb-review-title h2 { font-size:23px; letter-spacing:-.026em; } .kb .kb-work h3 { font-size:20px; letter-spacing:-.022em; } .kb .kb-answer h4 { font-size:15.5px; letter-spacing:-.012em; }
+.kb .kb-doc-name, .kb .kb-queue-card strong { font-size:16.5px; font-weight:600; color:var(--ink); letter-spacing:-.016em; }
+.kb .kb-doc-about, .kb .kb-queue-card .kb-mono, .kb .kb-progress-count, .kb .kb-review-title .kb-mono { font-size:13.5px; color:var(--soft); }
+.kb .kb-progress-count b { font-weight:600; color:var(--ink); }
+/* Small capitals name a column or a field, so they never read as content. */
+.kb .kb-table thead th, .kb .kb-answer dt, .kb .kb-outline small { font-size:11.5px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--soft); }
+.kb .kb-answer dt { line-height:2.1; }
+.kb .kb-answer dd, .kb .kb-answer > p { color:var(--body); }
+.kb .kb-answer dl > div:first-child dd { font-weight:600; color:var(--ink); }
+.kb .kb-outline ol button { color:var(--body); } .kb .kb-outline ol button[aria-current] { color:var(--blue-dark); } .kb .kb-outline .is-done:not([aria-current]) { color:var(--soft); }
+/* Small things */
+.kb .kb-link { white-space:nowrap; }
+.kb .kb-filters span { display:inline-grid; place-items:center; min-width:20px; height:20px; margin-left:8px; padding:0 5px; border-radius:6px; background:#dde5f2; font-size:11.5px; font-weight:600; color:var(--body); box-sizing:border-box; vertical-align:1px; }
+.kb .kb-filters button[aria-pressed=true] span { background:var(--blue); color:#fff; }
+.kb .kb-state { font-size:13px; font-weight:500; letter-spacing:0; } .kb .kb-state i { width:7px; height:7px; }
+.kb ::selection { background:#cbdaf6; color:var(--ink); }
+.kb, .kb * { scrollbar-color:#c3d0e6 transparent; }
+
 .kb-panel, .kb-review-head, .kb-outline, .kb-stage, .kb-chat, .kb-behind section { animation:kb-settle .6s var(--glide) backwards; }
 .kb-queue, .kb-outline, .kb-behind section { animation-delay:70ms; } .kb-stage, .kb-behind section + section { animation-delay:130ms; }
 [role=status] > .kb-panel, [role=status] > :is(.kb-outline,.kb-stage) { animation:none; }
@@ -322,6 +344,7 @@ button.kb-queue-card:hover { border-color:var(--blue); background:#f6f9fe; }
   .kb-doc-reading { padding:18px; gap:16px 12px; } .kb-reading { gap:8px; } .kb-step.is-now { flex-grow:2.6; }
 }
 @media (max-width:520px) {
+  .kb .kb-answer > header { gap:8px; } .kb .kb-answer > header .kb-link { font-size:13.5px !important; }
   .kb .kb-search input { padding-left:38px; padding-right:6px; font-size:14px; } .kb-search svg { left:13px; }
   .kb-places { align-self:stretch; } .kb-places button { flex:1; }
   .kb-review-title h2 { font-size:21px; } .kb-work h3 { font-size:20px; }
