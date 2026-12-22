@@ -175,8 +175,9 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
 
   return <div className="kb-review">
     <header className="kb-review-head">
-      <button type="button" className="kb-icon-button" aria-label="Back to documents" title="Back to documents" onClick={onBack}><ArrowLeft size={20} /></button>
-      <div className="kb-review-title"><h2>{doc.title}</h2>
+      <div className="kb-review-title">
+        <button type="button" className="kb-crumb" aria-label="Back to documents" onClick={onBack}><ArrowLeft size={16} />Documents</button>
+        <h2>{doc.title}</h2>
         <div>{versions.length > 1 ? <select aria-label="Version" value={shown} onChange={event => onGo({ v: event.target.value, s: null })}>{versions.map(v => <option key={v.id} value={v.id}>Version {v.version_no}{v === live ? ' (live)' : ''}, {shortDate(v.published_at || v.created_at)}</option>)}</select>
           : version && <span className="kb-quiet">Version {version.version_no}</span>}<State state={stateKey}>{stateLabel}</State></div></div>
       <div className="kb-actions">

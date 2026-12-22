@@ -133,7 +133,15 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 
 /* One document: a bar, the list of sections, and the section being worked on. Each floats on its own. */
 .kb-review { display:flex; flex-direction:column; gap:16px; padding-top:20px; }
-.kb-review-head { display:flex; align-items:center; gap:16px; min-height:var(--bar); padding:12px var(--gutter); border-radius:var(--radius-xl); background:var(--panel); box-shadow:var(--float); box-sizing:border-box; }
+.kb-review-head { display:flex; align-items:flex-end; gap:16px; padding:0 4px; }
+.kb-crumb { display:inline-flex; align-items:center; gap:6px; flex-basis:100%; width:fit-content; min-height:24px; padding:0; border:0; background:none; font-size:14px; font-weight:500; }
+.kb .kb-crumb { color:var(--soft); } .kb .kb-crumb:hover { color:var(--blue); } .kb-crumb svg { transition:transform .25s var(--glide); } .kb-crumb:hover svg { transform:translateX(-3px); }
+/* The title sits on the page itself, so the buttons stay quiet until they are wanted. */
+.kb .kb-review-head .kb-button:not(.is-primary), .kb .kb-review-head .kb-icon-button { background:transparent; box-shadow:none; }
+.kb .kb-review-head .kb-button:not(.is-primary):hover:not(:disabled), .kb .kb-review-head .kb-icon-button:is(:hover,[aria-expanded=true]) { background:#e4ebf8; }
+.kb .kb-review-head .kb-button.is-outline { background:#dfe9fb; color:var(--blue-dark); }
+.kb .kb-review-head .kb-button.is-outline:hover:not(:disabled) { background:#d2e0f9; }
+.kb .kb-review-head .kb-state { min-height:0; padding:0; background:none; box-shadow:none; }
 .kb-review-title { flex:1; min-width:0; display:flex; align-items:center; gap:6px 16px; flex-wrap:wrap; } .kb-review-title h2 { font-size:24px; overflow-wrap:anywhere; }
 .kb-review-title > div { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
 .kb .kb-review-title select { max-width:100%; padding:4px 10px; border-radius:var(--radius); font-size:14px; font-weight:500; }
@@ -282,7 +290,7 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 .kb h2, .kb h3, .kb h4 { color:var(--ink); font-weight:700; text-wrap:balance; }
 .kb .kb-behind section[aria-label=Sources] h3 { color:#fff; }
 .kb .kb-queue h2, .kb .kb-behind h3, .kb .kb-outline-head strong { font-size:17px; font-weight:700; letter-spacing:-.016em; }
-.kb .kb-review-title h2 { font-size:23px; letter-spacing:-.026em; } .kb .kb-work h3 { font-size:20px; letter-spacing:-.022em; } .kb .kb-answer h4 { font-size:15.5px; letter-spacing:-.012em; }
+.kb .kb-review-title h2 { font-size:28px; line-height:1.2; letter-spacing:-.03em; } .kb .kb-work h3 { font-size:20px; letter-spacing:-.022em; } .kb .kb-answer h4 { font-size:15.5px; letter-spacing:-.012em; }
 .kb .kb-doc-name, .kb .kb-queue-card strong { font-size:16.5px; font-weight:600; color:var(--ink); letter-spacing:-.016em; }
 .kb .kb-doc-about, .kb .kb-queue-card .kb-mono, .kb .kb-progress-count, .kb .kb-review-title .kb-mono { font-size:13.5px; color:var(--soft); }
 .kb .kb-progress-count b { font-weight:600; color:var(--ink); }
@@ -304,7 +312,7 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 .kb::-webkit-scrollbar-thumb, .kb *::-webkit-scrollbar-thumb { border:3px solid transparent; border-radius:99px; background:#c3d0e6; background-clip:content-box; }
 .kb::-webkit-scrollbar-button, .kb *::-webkit-scrollbar-button { display:none !important; width:0; height:0; }
 
-.kb-panel, .kb-review-head, .kb-outline, .kb-stage, .kb-chat, .kb-behind section { animation:kb-settle .6s var(--glide) backwards; }
+.kb-panel, .kb-outline, .kb-stage, .kb-chat, .kb-behind section { animation:kb-settle .6s var(--glide) backwards; }
 .kb-queue, .kb-outline, .kb-behind section { animation-delay:70ms; } .kb-stage, .kb-behind section + section { animation-delay:130ms; }
 [role=status] > .kb-panel, [role=status] > :is(.kb-outline,.kb-stage) { animation:none; }
 .kb-table tbody tr, .kb-queue li, .kb-outline li { animation:kb-rise .55s var(--glide) calc(60ms + min(var(--i, 0), 9) * 35ms) backwards; }
@@ -379,7 +387,7 @@ button.kb-queue-card:hover { background:#f6f9fe; }
   .kb .kb-answer > header { gap:8px; } .kb .kb-answer > header .kb-link { font-size:13.5px !important; }
   .kb .kb-search input { padding-left:38px; padding-right:6px; font-size:14px; } .kb-search svg { left:13px; }
   .kb-places { align-self:stretch; } .kb-places button { flex:1; }
-  .kb-review-title h2 { font-size:21px; } .kb-work h3 { font-size:20px; }
+  .kb .kb-review-title h2 { font-size:22px; } .kb-work h3 { font-size:20px; }
   .kb-fields label { grid-template-columns:minmax(0,1fr); gap:4px; } .kb-fields span { padding:0; }
   .kb-work-head { flex-wrap:wrap; gap:8px 16px; padding:14px var(--gutter); } .kb-work-main { padding:var(--gutter) var(--gutter) 0; } .kb-source { padding:var(--gutter); } .kb-answer { --pad:15px; } .kb-answer dl > div { grid-template-columns:98px minmax(0,1fr); gap:10px; padding:12px var(--pad); } .kb-stage-bar { padding:12px; gap:8px; } .kb-stage-bar .kb-button { padding:0 16px; } .kb-stage-bar .is-primary { min-width:0; }
   .kb-chat form .kb-button { right:23px; } .kb-ask, .kb-reply { max-width:92%; } .kb-chat-start > p { font-size:22px; }
