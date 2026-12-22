@@ -436,7 +436,12 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 .kb .kb-top { align-items:stretch; padding:0; background:none; box-shadow:none; }
 .kb .kb-places, .kb-top-actions { padding:10px; border-radius:var(--radius-xl); background:var(--panel); box-shadow:var(--float); box-sizing:border-box; }
 .kb .kb-places .kb-thumb { top:10px; bottom:10px; }
-.kb .kb-places button { min-height:48px; background:var(--flat); } .kb .kb-places button[aria-current] { background:none; }
+.kb .kb-places button { min-height:48px; }
+/* One solid pill glides behind the words: no glow, and nothing else painted in its path.
+   The words change colour as it passes, so they never turn white on white. */
+.kb .kb-places .kb-thumb { box-shadow:none; }
+.kb .kb-places .kb-thumb.is-ready { transition:transform .42s var(--glide), width .42s var(--glide); }
+.kb .kb-places button, .kb .kb-places button:hover, .kb .kb-places button:active { background:none; box-shadow:none; transform:none; transition:color .2s ease .1s; }
 .kb-top-actions:empty { display:none; }
 .kb-top-actions { display:flex; flex:0 1 auto; min-width:min(100%,560px); margin-left:auto; align-items:center; justify-content:flex-end; gap:10px; min-width:0; }
 .kb .kb-top-actions .kb-search { flex:1 1 140px; margin:0; } .kb .kb-top-actions .kb-search input { min-height:48px; border-radius:var(--radius-l); background:var(--ice); }
