@@ -1,10 +1,10 @@
 /* Knowledge base. White panels on a pale blue page; every panel and card has a title bar, then its content.
    Navy frames, blue acts or selects, sky marks what is chosen, ice is a title bar.
-   Green is live or checked, gold asks for a look, teal is Tagalog, red is a problem. */
+   Green is live or checked, light blue asks for a look, teal is Tagalog, red is a problem. */
 .kb {
   --navy:#0a2540; --blue-dark:var(--color-bb-blue-dark); --blue:var(--color-bb-blue); --azure:#8fc1ee; --sky:#e4effa; --ice:#f5f8fb;
   --ink:#0c2136; --body:#33475a; --soft:#5a6c7d; --line:#e5ebf1; --field:#cdd8e3; --panel:#fff; --flat:#f0f4f8; --hover:#e5edf5;
-  --green:#12805c; --green-ink:#0b5740; --green-tint:#e6f4ee; --amber:#c0902f; --amber-ink:#6a4a0c; --amber-tint:#faf2df; --teal:#1f8290; --red:#b3322a; --red-ink:#84211b; --red-tint:#fbe9e7;
+  --green:#12805c; --green-ink:#0b5740; --green-tint:#e6f4ee; --mark:#2f8fe8; --mark-ink:#0a4a86; --mark-tint:#d6eaff; --teal:#1f8290; --red:#b3322a; --red-ink:#84211b; --red-tint:#fbe9e7;
   --glide:cubic-bezier(.22,1,.36,1); --spring:linear(0, .32 9%, .74 19%, .96 28%, 1.035 37%, 1.04 45%, 1.012 61%, .998 78%, 1);
   --radius:12px; --radius-l:18px; --radius-xl:24px;
   --raised:0 0 0 1px #0a254012, 0 1px 2px #0a25400f, 0 8px 20px -12px #0a254033;
@@ -59,7 +59,7 @@ main:has(> .kb) { background:#e9eff5; }
 .kb-state { display:inline-flex; align-items:center; gap:8px; min-height:30px; padding:0 13px 0 11px; border-radius:99px; background:var(--flat); font-size:14px; font-weight:550; color:var(--ink); white-space:nowrap; box-sizing:border-box; }
 .kb-state i { width:8px; height:8px; flex:none; border-radius:50%; background:#94a8b9; }
 .kb-state { box-shadow:inset 0 0 0 1px #0a254014; } .kb-state.is-live { background:var(--green-tint); color:var(--green-ink); box-shadow:inset 0 0 0 1px #12805c2e; } .kb-state.is-live i { background:var(--green); } .kb-state.is-processing { background:var(--sky); color:var(--blue-dark); } .kb-state.is-processing i { background:var(--blue); }
-.kb-state.is-ready { background:var(--amber-tint); color:var(--amber-ink); box-shadow:inset 0 0 0 1px #c0902f47; } .kb-state.is-ready i { background:var(--amber); }
+.kb-state.is-ready { background:var(--mark-tint); color:var(--mark-ink); box-shadow:inset 0 0 0 1px #2f8fe859; } .kb-state.is-ready i { background:var(--mark); }
 .kb-state.is-failed { background:var(--red-tint); color:var(--red-ink); } .kb-state.is-failed i { background:var(--red); }
 .kb-state.is-archived { color:var(--soft); }
 .kb-answer .kb-state { min-height:26px; padding:0 11px 0 9px; font-size:13.5px; }
@@ -73,7 +73,7 @@ main:has(> .kb) { background:#e9eff5; }
 .kb-problem { padding:12px 16px; border-radius:var(--radius); background:var(--red-tint); color:var(--red-ink); font-size:15px; }
 .kb > .kb-problem { margin-bottom:16px; }
 .kb-answer .kb-problem { scroll-margin-bottom:96px; }
-.kb-look { padding:12px 16px; border-radius:var(--radius); background:#fcf6e8; box-shadow:inset 0 0 0 1px #ecdcb4; color:var(--amber-ink); font-size:15px; }
+.kb-look { padding:12px 16px; border-radius:var(--radius); background:#eef6ff; box-shadow:inset 0 0 0 1px #c4dffb; color:var(--mark-ink); font-size:15px; }
 .kb-empty { display:grid; justify-items:center; gap:14px; padding:88px 16px; color:var(--soft); text-align:center; }
 .kb-empty strong { color:var(--ink); font-size:20px; font-weight:600; letter-spacing:-.018em; }
 @keyframes kb-breathe { to { opacity:.4; } }
@@ -112,7 +112,7 @@ tr.kb-doc:hover { transform:translateY(-2px); filter:drop-shadow(0 0 .8px #0f6bb
 .kb-doc-action { width:1px; }
 .kb-table td.kb-reading-cell { padding:0; }
 .kb-queue { background:var(--navy); color:#fff; }
-.kb-queue h2 { display:flex; align-items:center; justify-content:space-between; min-height:83px; padding:0 24px; border-bottom:1px solid #ffffff1f; font-size:21px; box-sizing:border-box; } .kb-queue .kb-badge { background:#e9c876; color:#3b2904; }
+.kb-queue h2 { display:flex; align-items:center; justify-content:space-between; min-height:83px; padding:0 24px; border-bottom:1px solid #ffffff1f; font-size:21px; box-sizing:border-box; } .kb-queue .kb-badge { background:var(--azure); color:#06223d; }
 .kb-queue ul { display:grid; gap:10px; padding:20px; }
 .kb-queue-card { display:grid; width:100%; padding:18px; border:0; border-radius:var(--radius-l); background:#ffffff14; text-align:left; box-sizing:border-box; }
 .kb-queue-card:not(.is-first) :is(.kb-doc-about,.kb-mono) { color:#bdd4e9; } button.kb-queue-card:hover { background:#ffffff24; }
@@ -154,7 +154,7 @@ tr.kb-doc:hover { transform:translateY(-2px); filter:drop-shadow(0 0 .8px #0f6bb
 .kb-outline small { display:block; margin-bottom:1px; font-size:13.5px; font-weight:400; color:var(--soft); }
 .kb-outline ol i { display:grid; place-items:center; flex:none; width:20px; height:20px; border-radius:50%; box-sizing:border-box; font-style:normal; }
 .kb-outline .is-todo i { border:2px solid #8ea3b5; } .kb-outline .is-done i { background:var(--green); color:#fff; } .kb-outline .is-done:not([aria-current]) { color:var(--soft); }
-.kb-outline .is-flagged i { border:0; background:var(--amber); } .kb-outline .is-flagged i::after { content:'!'; font-size:13px; font-weight:800; line-height:1; color:#fff; }
+.kb-outline .is-flagged i { border:0; background:var(--mark); } .kb-outline .is-flagged i::after { content:'!'; font-size:13px; font-weight:800; line-height:1; color:#fff; }
 .kb-outline .is-none { color:var(--soft); } .kb-outline .is-none i::after { content:''; width:6px; height:6px; border-radius:50%; background:#a5b8c8; }
 .kb-outline em { display:inline-block; margin-left:8px; padding:1px 8px; border-radius:99px; background:var(--flat); font-style:normal; font-size:12.5px; font-weight:600; color:var(--blue-dark); }
 .kb-removed { padding:0 8px; font-size:14px; color:var(--soft); } .kb-removed summary { cursor:pointer; padding:4px 0; } .kb-removed li { padding:4px 0 4px 14px; }
@@ -187,7 +187,7 @@ tr.kb-doc:hover { transform:translateY(-2px); filter:drop-shadow(0 0 .8px #0f6bb
 .kb-nothing { color:var(--soft); }
 .kb-source .kb-answer > p { color:var(--body); white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.85; }
 .kb mark { padding:2px 3px; margin:0 -1px; border-radius:5px; color:var(--ink); -webkit-box-decoration-break:clone; box-decoration-break:clone; }
-.kb mark.is-fact { background:#dbe9f7; color:#08355b; } .kb mark.is-missed { background:#f6e3b3; color:#5c3600; }
+.kb mark.is-fact { background:#dbe9f7; color:#08355b; } .kb mark.is-missed { background:#a9d3ff; color:#05294c; box-shadow:inset 0 -2px 0 var(--blue-dark); }
 .kb-answer .kb-key { display:flex; gap:8px; font-size:13px; font-weight:550; } .kb-key mark { padding:3px 11px; margin:0; border-radius:99px; }
 .kb-source ins { background:#cdeedb; text-decoration:none; border-radius:5px; padding:1px 3px; } .kb-source del { background:#fbd9d5; color:var(--red-ink); border-radius:5px; padding:1px 3px; }
 .kb-stage-bar { position:sticky; bottom:-20px; z-index:5; display:flex; align-items:center; gap:10px; padding:14px 20px; border-top:1px solid var(--line); border-radius:0 0 var(--radius-xl) var(--radius-xl); background:#ffffffe0; backdrop-filter:blur(16px); }
@@ -206,7 +206,7 @@ tr.kb-doc:hover { transform:translateY(-2px); filter:drop-shadow(0 0 .8px #0f6bb
 .kb-ask { align-self:flex-end; border-bottom-right-radius:7px; background:var(--blue); color:#fff; }
 .kb-reply { align-self:flex-start; display:grid; gap:10px; border-bottom-left-radius:7px; background:var(--ice); box-shadow:inset 0 0 0 1px var(--line); }
 .kb-reply.is-picked:not(.is-missing) { box-shadow:inset 0 0 0 1.5px #0f6bb380; }
-.kb-reply p { white-space:pre-wrap; } .kb-reply.is-missing { background:#fcf6e8; box-shadow:inset 0 0 0 1px #ecdcb4; }
+.kb-reply p { white-space:pre-wrap; } .kb-reply.is-missing { background:#eef6ff; box-shadow:inset 0 0 0 1px #c4dffb; }
 .kb-reply sup { margin-left:3px; padding:1px 6px; border-radius:99px; background:var(--flat); font-size:11.5px; font-weight:600; }
 .kb-reply-actions { display:flex; gap:24px; flex-wrap:wrap; }
 .kb-live-answer { display:grid; gap:4px; padding-top:12px; border-top:1px solid var(--line); } .kb-live-answer strong { font-size:13.5px; font-weight:500; color:var(--soft); }
