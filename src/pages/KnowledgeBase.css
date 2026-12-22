@@ -420,11 +420,29 @@ button.kb-queue-card:hover { background:#f6f9fe; }
   .kb-library { flex:1 0 auto; align-items:stretch; }
   .kb-library .kb-panel:not(.kb-queue) { display:flex; flex-direction:column; }
   .kb-library .kb-table { flex:none; }
-  .kb .kb-library .kb-dropzone { display:grid; place-items:center; flex:1; min-height:120px; margin:0 var(--gutter) var(--gutter); border:1.5px dashed var(--field); border-radius:var(--radius-l); background:none; font-size:14.5px; font-weight:500; color:var(--soft); transition:background-color .25s, border-color .25s, color .25s; }
+  .kb .kb-library .kb-dropzone { display:grid; place-items:center; flex:1; min-height:72px; margin:0 var(--gutter) var(--gutter); border:1.5px dashed var(--field); border-radius:var(--radius-l); background:none; font-size:14.5px; font-weight:500; color:var(--soft); transition:background-color .25s, border-color .25s, color .25s; }
   .kb .kb-library .kb-dropzone:hover { background:#fff; border-color:var(--blue); color:var(--blue-dark); }
 }
 .kb tr.kb-doc > * { transition:background-color .25s, border-color .25s; }
 .kb .kb-doc:hover .kb-doc-name { color:var(--blue-dark); }
+/* Separate cards for the page switch, the filter tabs, search and Add document. */
+.kb .kb-places { gap:12px; padding:0; background:none; box-shadow:none; }
+.kb .kb-places .kb-thumb { display:none; }
+.kb .kb-places button { min-height:52px; padding:0 30px; border-radius:var(--radius-xl); background:var(--panel); box-shadow:var(--float); }
+.kb .kb-places button[aria-current] { background:var(--blue); color:#fff; }
+.kb .kb-library .kb-library-bar { grid-column:1 / -1; flex-wrap:wrap; gap:14px; align-items:stretch; height:auto; padding:0; border:0; border-radius:0; }
+.kb-bar-card { display:flex; align-items:center; min-height:var(--bar); padding:14px 12px; border-radius:var(--radius-xl); background:var(--panel); box-shadow:var(--float); box-sizing:border-box; }
+.kb-bar-card.is-search { flex:1 1 160px; max-width:340px; min-width:0; margin-left:auto; } .kb .kb-bar-card .kb-search { flex:1; width:auto; margin:0; }
+.kb-bar-card.is-add:first-child { margin-left:auto; }
+@media (min-width:1024px) {
+  .kb .kb-library { grid-template-rows:auto 1fr; }
+  .kb .kb-library .kb-library-bar { background:#e3eaf7; }
+  .kb .kb-queue { top:calc(var(--bar) + 28px); max-height:calc(100vh - 210px); }
+}
+@media (max-width:860px) {
+  .kb-bar-card { display:contents; }
+  .kb .kb-library .kb-library-bar { gap:12px; }
+}
 /* Motion. Only movement and fading, so long lists stay smooth to scroll. */
 @keyframes kb-forward { from { opacity:0; transform:translateX(26px); } }
 @keyframes kb-backward { from { opacity:0; transform:translateX(-26px); } }

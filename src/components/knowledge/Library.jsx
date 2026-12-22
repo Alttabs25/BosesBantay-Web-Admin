@@ -84,20 +84,20 @@ export default function Library({ docs, reading, percent, canAdd, onOpen, onFile
     onDrop: event => { event.preventDefault(); depth.current = 0; setOver(false); onFile([...event.dataTransfer.files]) },
   } : {}
   return <div className={`kb-library ${over ? 'is-over' : ''} ${needs.length ? 'has-queue' : ''}`} {...drag}>
-    <section className="kb-panel" aria-label="Documents">
     <div className="kb-library-bar">
       {docs.length > 0 && <>
-        <div className="kb-filters" role="group" aria-label="Show"><Thumb at={`${chosen}:${hasArchived}`} />{FILTERS.filter(([key]) => key !== 'archived' || hasArchived).map(([key, label]) => <button type="button" key={key} aria-pressed={chosen === key} onClick={() => show(key)}>{label} <span>{groups[key].length}</span></button>)}</div>
-        <div className="kb-search"><Search size={18} aria-hidden="true" /><input type="search" value={query} placeholder="Search documents" aria-label="Search documents" onChange={event => setQuery(event.target.value)} /></div></>}
-      {canAdd && <><input ref={picker} type="file" accept=".pdf,.txt,application/pdf,text/plain" hidden onChange={event => { const files = [...event.target.files]; event.target.value = ''; onFile(files) }} />
-        <button type="button" className="kb-button is-primary" disabled={Boolean(reading)} onClick={() => picker.current.click()}>Add document</button></>}
+        <div className="kb-bar-card is-tabs"><div className="kb-filters" role="group" aria-label="Show"><Thumb at={`${chosen}:${hasArchived}`} />{FILTERS.filter(([key]) => key !== 'archived' || hasArchived).map(([key, label]) => <button type="button" key={key} aria-pressed={chosen === key} onClick={() => show(key)}>{label} <span>{groups[key].length}</span></button>)}</div></div>
+        <div className="kb-bar-card is-search"><div className="kb-search"><Search size={18} aria-hidden="true" /><input type="search" value={query} placeholder="Search documents" aria-label="Search documents" onChange={event => setQuery(event.target.value)} /></div></div></>}
+      {canAdd && <div className="kb-bar-card is-add"><input ref={picker} type="file" accept=".pdf,.txt,application/pdf,text/plain" hidden onChange={event => { const files = [...event.target.files]; event.target.value = ''; onFile(files) }} />
+        <button type="button" className="kb-button is-primary" disabled={Boolean(reading)} onClick={() => picker.current.click()}>Add document</button></div>}
     </div>
-    {(shown.length > 0 || pending) && <table className="kb-table">
+    <section className="kb-panel" aria-label="Documents">
+    <table className="kb-table">
       <thead><tr>{COLUMNS.map(name => <th key={name} scope="col">{name}</th>)}<th scope="col"><span className="kb-hidden">Action</span></th></tr></thead>
       <tbody>
         {pending && <tr><td colSpan={COLUMNS.length + 1} className="kb-reading-cell"><div className="kb-doc-reading"><Reading title={reading} percent={percent}><span className="kb-doc-name">{reading}</span></Reading></div></td></tr>}
         {shown.map((row, i) => <Row key={row.doc.id} {...row} order={i} percent={percent} onOpen={onOpen} />)}
-      </tbody></table>}
+      </tbody></table>
     {canAdd && !reading && shown.length > 0 && <button type="button" className="kb-dropzone" onClick={() => picker.current.click()}>Drop a PDF or TXT file here</button>}
     {docs.length === 0 && !pending && <div className="kb-empty"><strong>No documents yet</strong>{canAdd && <span>Drop a PDF or TXT file here</span>}</div>}
     {docs.length > 0 && shown.length === 0 && !pending && (wanted ? <div className="kb-empty"><strong>No match for “{query.trim()}”</strong><button type="button" className="kb-link" onClick={() => setQuery('')}>Clear search</button></div>
