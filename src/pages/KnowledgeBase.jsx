@@ -42,7 +42,8 @@ export default function KnowledgeBase() {
     try {
       const result = await read('/kb/documents', { progress: false }, { fresh })
       if (newest.current !== mine) return
-      setList(result.documents); setPercent(previous => result.reading || (sending.current ? previous : null)) // between reports, an upload keeps its last stage; setError('')
+      setList(result.documents); setError('')
+      setPercent(previous => result.reading || (sending.current ? previous : null)) // between reports, an upload keeps its last stage
       const ids = result.documents.flatMap(item => item.versions).filter(version => ['ready', 'published'].includes(version.status)).map(version => version.id)
       if (quiet && counted.current === ids.join()) return // nothing new to count
       const counts = await read('/kb/progress', { version_ids: ids }, { fresh }).catch(() => ({ progress: {} })) // the list works without them

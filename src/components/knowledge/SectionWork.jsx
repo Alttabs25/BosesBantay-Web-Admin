@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { cardFields, diffWords, joinWrapped, markText } from '../../lib/knowledgeReview'
 import { GrowingText, State } from './parts'
 
-const SHORT = new Set(['fee', 'office_hours', 'processing_time', 'office']) // shown side by side, for reading at a glance
 const ROWS = [['fee', 'Fee'], ['office_hours', 'Hours'], ['processing_time', 'Processing time'], ['office', 'Office'], ['requirements', 'Requirements'], ['steps', 'Steps']]
 
 function Problem({ text }) {
@@ -30,7 +29,7 @@ function Details({ card, canApprove, edit, onEdit, onUse, onSkip, busy, error })
         : <GrowingText value={fields[key]} maxLength={key === 'fee' ? 300 : 200} onChange={value => set(key, value.replace(/\n/g, ' '))} />}</label>)}
     </div> : <dl>
       <div><dt>Service</dt><dd>{fields.service_name}</dd></div>
-      {ROWS.filter(filled).map(([key, label]) => <div key={key} className={SHORT.has(key) ? 'is-short' : undefined}><dt>{label}</dt><dd>{Array.isArray(fields[key]) ? (key === 'steps' ? <ol>{fields[key].map((item, i) => <li key={i}>{item}</li>)}</ol> : <ul className={fields[key].length > 1 ? 'is-marked' : undefined}>{fields[key].map((item, i) => <li key={i}>{item}</li>)}</ul>) : fields[key]}</dd></div>)}
+      {ROWS.filter(filled).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{Array.isArray(fields[key]) ? (key === 'steps' ? <ol>{fields[key].map((item, i) => <li key={i}>{item}</li>)}</ol> : <ul className={fields[key].length > 1 ? 'is-marked' : undefined}>{fields[key].map((item, i) => <li key={i}>{item}</li>)}</ul>) : fields[key]}</dd></div>)}
     </dl>}
     {error && <Problem text={error} />}
   </section>
@@ -60,9 +59,10 @@ export default function SectionWork({ item, data, canApprove, edits, onEdit, onU
   const questions = [...new Set(data.questions?.[section.id] || [])]
   const failure = data.enrich_errors?.[section.id]
   return <article className="kb-work">
+    <header className="kb-work-head"><h3 ref={headingRef} tabIndex={-1}>{section.heading || 'Untitled section'}</h3>
+      {item.state === 'done' ? <State state="live">Checked</State> : item.state === 'todo' && <State state="ready">{item.flagged ? 'Needs a closer look' : 'To check'}</State>}</header>
     <div className="kb-work-main">
-      <h3 ref={headingRef} tabIndex={-1}>{section.heading || 'Untitled section'}</h3>
-      {section.summary && <p className="kb-lead">{section.summary}</p>}
+      {section.summary && <section className="kb-answer" aria-label="Summary"><header><h4>Summary</h4></header><p>{section.summary}</p></section>}
       {failure && <p className="kb-look">{failure}</p>}
       {cards.map(card => <Details key={`${card.id}:${card.status}:${JSON.stringify(cardFields(card))}`} card={card} canApprove={canApprove} busy={busy} error={errors[card.id]} edit={edits[card.id]}
         onEdit={value => onEdit(card.id, value)} onUse={() => onUse('card', card)} onSkip={() => onSkip('card', card)} />)}
@@ -72,12 +72,12 @@ export default function SectionWork({ item, data, canApprove, edits, onEdit, onU
         <div className="kb-ideas">{questions.slice(0, 3).map(text => <button type="button" key={text} onClick={() => onAsk(text)}>{text}</button>)}</div></section>}
       {item.state === 'none' && !failure && <p className="kb-nothing">Nothing to approve</p>}
     </div>
-    <div className="kb-source">
-      <header><h4>Document{section.page_start ? `, page ${section.page_start}` : ''}</h4>
+    <div className="kb-source"><section className="kb-answer" aria-label="Original text">
+      <header><h4>Original{section.page_start ? `, page ${section.page_start}` : ''}</h4>
         {change?.kind === 'changed' && <button type="button" className="kb-link" aria-pressed={comparing} onClick={() => setShowChanges(!showChanges)}>{comparing ? 'Hide changes' : 'Show changes'}</button>}
         {!comparing && (facts?.length > 0 || item.missed.length > 0) && <div className="kb-key">{facts?.length > 0 && <mark className="is-fact">Found</mark>}{item.missed.length > 0 && <mark className="is-missed">Missed</mark>}</div>}</header>
       {comparing ? <p>{difference.map((part, i) => <span key={i}>{part.kind === 'removed' ? <del>{part.text}</del> : part.kind === 'added' ? <ins>{part.text}</ins> : part.text}{' '}</span>)}</p>
         : <p>{parts.map((part, i) => part.kind ? <mark key={i} className={`is-${part.kind}`}>{part.text}</mark> : part.text)}</p>}
-    </div>
+    </section></div>
   </article>
 }

@@ -11,7 +11,7 @@ import { Menu, Progress, State, shortDate } from './parts'
 
 const VERSION_STATE = { ready: ['ready', 'Not live'], published: ['live', 'Live'], superseded: ['archived', 'Older'] }
 // "Section 4. Barangay Clearance": the numbering is kept, but quieter than the name.
-const outlineName = heading => { const found = /^((?:section|article|chapter|rule|part)\s+[\w-]+[.:]?)\s+(.+)$/i.exec(heading || ''); return found ? <><small>{found[1]}</small> {found[2]}</> : heading || 'Untitled section' }
+const outlineName = heading => { const found = /^((?:section|article|chapter|rule|part)\s+[\w-]+[.:]?)\s+(.+)$/i.exec(heading || ''); return found ? <><small>{found[1].replace(/[.:]$/, '')}</small> {found[2]}</> : heading || 'Untitled section' }
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 export default function DocumentReview({ doc, versionId, sectionId, canApprove, canAdd, reading, edits, setEdits, onGo, onBack, onTry, onUpload, onChanged }) {
@@ -182,7 +182,7 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
       : !current ? <div className="kb-empty"><strong>No sections found</strong></div>
       : <div className="kb-review-body">
         <nav className="kb-outline" aria-label="Sections">
-          {progress.total > 0 && <div className="kb-outline-head"><strong>{unchecked ? 'Checked' : 'All checked'}</strong><Progress {...progress} label="Sections checked" /></div>}
+          {progress.total > 0 && <div className="kb-outline-head"><strong>Sections</strong><Progress {...progress} label="Sections checked" /></div>}
           {canApprove && clean.length > 1 && <button type="button" className="kb-button kb-bulk" disabled={Boolean(busy)} onClick={() => setConfirm({ title: `Approve ${clean.length} sections?`, message: 'These have nothing flagged. Flagged sections stay for you to read.', label: 'Approve', danger: false, run: approveClean })}>{busy === 'several' ? 'Approving…' : `Approve ${clean.length} with nothing flagged`}</button>}
           {unchecked > 0 && progress.done > 0 && <label className="kb-check"><input type="checkbox" checked={onlyWaiting} onChange={event => setOnlyWaiting(event.target.checked)} />Only what is left ({unchecked})</label>}
           <ol>{listed.map(item => <li key={item.id}><button type="button" className={`is-${item.state} ${item.flagged ? 'is-flagged' : ''}`} aria-current={item === current ? 'step' : undefined} onClick={() => open(item.id)}>
