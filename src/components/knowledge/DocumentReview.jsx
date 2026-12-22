@@ -180,7 +180,7 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
       <div className="kb-review-card is-facts">
         <div className="kb-review-col is-status"><span>Status</span><div><State state={stateKey}>{stateLabel}</State></div></div>
         <div className={`kb-review-col is-checked ${progress.total > 0 && progress.done === progress.total ? 'is-full' : ''}`}>
-          {progress.done > 0 && <svg className="kb-ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" /><circle cx="22" cy="22" r="19" pathLength="100" strokeDasharray={`${progress.done / progress.total * 100} 100`} /></svg>}
+          
           <span>Checked</span><div>{progress.total > 0 ? <Progress {...progress} label="Sections checked" /> : '–'}</div></div>
       </div>
       <div className="kb-actions">

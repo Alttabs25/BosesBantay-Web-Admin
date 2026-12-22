@@ -144,11 +144,10 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 .kb-review-col { grid-template-columns:auto auto; grid-template-areas:'label label' 'mark value'; column-gap:8px; row-gap:2px; justify-content:start; }
 .kb-review-col > span { grid-area:label; } .kb-review-col > div { grid-area:value; min-height:26px; display:flex; align-items:center; }
 .kb-review-col.is-status > div, .kb-review-col.is-checked > div:nth-child(2) { grid-column:1 / -1; grid-row:2; }
-.kb-ring { grid-area:mark; align-self:center; width:18px; height:18px; }
-.kb-ring { fill:none; stroke-width:5; transform:rotate(-90deg); } .kb-ring circle { stroke:#cbd7ee; } .kb-ring circle + circle { stroke:var(--blue); stroke-linecap:round; transition:stroke-dasharray .8s var(--glide); }
-.kb-review-col.is-full .kb-ring circle + circle { stroke:var(--green); }
 .kb .kb-review-col .kb-state { min-height:0; padding:0; background:none; box-shadow:none; font-size:16px; font-weight:600; color:var(--ink); }
-.kb-review-col .kb-progress { margin:0; } .kb-review-col .kb-progress-track { position:absolute; width:1px; height:1px; min-width:0; overflow:hidden; clip-path:inset(50%); }
+.kb-review-col .kb-progress { position:relative; margin:0; min-width:76px; }
+/* The bar hangs under the count, so both columns keep their labels and values on the same lines. */
+.kb-review-col .kb-progress-track { position:absolute; left:0; right:0; top:100%; height:3px; min-width:0; }
 .kb .kb-review-col .kb-progress-count { font-size:16px; font-weight:500; } .kb .kb-review-col .kb-progress-count b { font-weight:700; }
 .kb-review-col { position:relative; }
 .kb-review-title { grid-area:title; min-width:0; display:grid; gap:4px; } .kb-review-title h2 { font-size:24px; overflow-wrap:anywhere; }
@@ -239,11 +238,18 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 .kb-source ins { background:#cdeedb; text-decoration:none; border-radius:5px; padding:1px 3px; } .kb-source del { background:#fbd9d5; color:var(--red-ink); border-radius:5px; padding:1px 3px; }
 .kb-stage-bar { position:sticky; bottom:-20px; z-index:5; display:flex; align-items:center; gap:10px; min-height:var(--bar); padding:14px var(--gutter); border-radius:var(--radius-xl); background:#fff; box-shadow:var(--float); box-sizing:border-box; }
 .kb-stage-bar .is-primary { margin-left:auto; min-width:156px; }
-.kb-done { display:inline-flex; align-items:center; gap:8px; margin-left:auto; min-height:46px; padding-right:8px; font-size:15.5px; font-weight:600; color:var(--green-ink); }
-.kb-done svg { box-sizing:content-box; padding:4px; border-radius:4px; background:var(--green); color:#fff; }
+.kb-done { display:inline-flex; align-items:center; justify-content:center; gap:8px; margin-left:8px; min-width:148px; min-height:46px; border-radius:var(--radius); background:#e5f4ec; box-shadow:inset 0 0 0 1px #bfe0cd; box-sizing:border-box; font-size:15.5px; font-weight:600; color:var(--green-ink); }
+.kb-done svg { color:var(--green); }
 .kb-stage-bar .is-primary ~ .kb-done { display:none; }
 
 /* Try the bot */
+/* Small details: column names line up with the card text, and each question shows it can be pressed. */
+.kb .kb-work .kb-col { padding-inline:21px; }
+.kb .kb-ideas button { position:relative; padding-right:44px; transition:background-color .2s, color .2s; }
+.kb .kb-ideas button::after { content:''; position:absolute; right:22px; top:50%; width:7px; height:7px; margin-top:-4px; border:solid #8394b5; border-width:2px 2px 0 0; transform:rotate(45deg); transition:transform .25s var(--glide), border-color .2s; }
+.kb .kb-ideas button:hover { background:var(--flat); color:var(--blue-dark); } .kb .kb-ideas button:hover::after { border-color:var(--blue); transform:translateX(3px) rotate(45deg); }
+.kb .kb-outline ol b { justify-content:center; }
+.kb .kb-outline .is-done:not([aria-current]) { background:#fbfdfc; border-color:#cfe3d8; color:var(--body); }
 .kb-try { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:16px; height:calc(100vh - 185px); min-height:440px; }
 .kb-chat { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto; min-width:0; min-height:0; border-radius:var(--radius-xl); background:var(--panel); box-shadow:var(--float); }
 .kb-chat > header { display:flex; justify-content:space-between; align-items:center; gap:16px; min-height:var(--head); padding:10px var(--gutter); border-bottom:1px solid var(--line); border-radius:var(--radius-xl) var(--radius-xl) 0 0; background:#fff; box-sizing:border-box; }
