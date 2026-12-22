@@ -27,6 +27,7 @@ export default function KnowledgeBase() {
   const [list, setList] = useState(() => recall('/kb/documents', { progress: false })?.documents ?? null)
   const [progress, setProgress] = useState(null) // review counts, which arrive after the list
   const [refreshing, setRefreshing] = useState(false)
+  const [top, setTop] = useState(null)
   const [percent, setPercent] = useState(null) // { title, stage, percent } of the upload the document service is reading, whoever started it
   const [error, setError] = useState('')
   const [reading, setReading] = useState('') // the name of the document being uploaded, if any
@@ -99,18 +100,22 @@ export default function KnowledgeBase() {
   return <div className="kb">
     {/* An open document has its own way back and its own Try the bot. */}
     {(trying || !docId) && (
-      <nav className="kb-places" aria-label="Barangay Bot">
-        <Thumb at={trying} />
-        <button type="button" aria-current={trying ? undefined : 'page'} onClick={() => trying || docId ? back() : null}>Documents</button>
-        <button type="button" aria-current={trying ? 'page' : undefined} onClick={() => { if (!trying) go({ view: 'try', version: lastScope.current?.id }) }}>Try the bot</button>
-        {refreshing && docs && <span className="kb-refreshing" role="status" aria-label="Updating" />}
-      </nav>
+      <div className="kb-top">
+        <nav className="kb-places" aria-label="Barangay Bot">
+          <Thumb at={trying} />
+          <button type="button" aria-current={trying ? undefined : 'page'} onClick={() => trying || docId ? back() : null}>Documents</button>
+          <button type="button" aria-current={trying ? 'page' : undefined} onClick={() => { if (!trying) go({ view: 'try', version: lastScope.current?.id }) }}>Try the bot</button>
+          {refreshing && docs && <span className="kb-refreshing" role="status" aria-label="Updating" />}
+        </nav>
+        {/* The list puts its main action here, level with the page tabs. */}
+        <div className="kb-top-actions" ref={setTop} />
+      </div>
     )}
     {error && docs && <p className="kb-problem" role="alert">{error} <button type="button" className="kb-link" onClick={load}>Try again</button></p>}
     {!trying && (!docs ? (error ? <div className="kb-empty" role="alert"><strong>{error}</strong><button type="button" className="kb-button" onClick={load}>Try again</button></div> : docId ? <WorkspaceSkeleton /> : <ListSkeleton />)
       : doc ? <DocumentReview key={doc.id} doc={doc} versionId={params.get('v')} sectionId={params.get('s')} canApprove={canApprove} canAdd={canAdd} reading={reading} edits={edits} setEdits={setEdits}
         onGo={goInDocument} onBack={back} onChanged={load} onUpload={() => pickFor(doc)} onTry={(version, question) => { if (question) setAsked({ text: question }); go({ view: 'try', version: version.status === 'published' ? null : version.id }) }} />
-      : <Library docs={docs} reading={reading} percent={percent} canAdd={canAdd} onOpen={item => go({ doc: item.id })} onFile={choose} />)}
+      : <Library top={top} docs={docs} reading={reading} percent={percent} canAdd={canAdd} onOpen={item => go({ doc: item.id })} onFile={choose} />)}
     {tried && <div className="kb-fill" hidden={!trying}><TryBot active={trying} scope={trying ? scope : lastScope.current} docs={docs} drafts={drafts} canChat={canAdd} reading={reading} asked={asked} onAsked={() => setAsked(null)} onAdd={() => pickFor(null)}
       onScope={version => go({ view: 'try', version }, true)} onOpen={source => go({ doc: source.document_id, v: source.version_id, s: source.section_id })} /></div>}
     {adding && <AddDocument {...adding} docs={docs} onAdd={add} onClose={() => setAdding(null)} />}

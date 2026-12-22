@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowRight, Search } from 'lucide-react'
 import { documentState, openableVersions } from '../../lib/knowledgeReview'
 import { read } from '../../lib/kbStore'
@@ -57,7 +58,7 @@ function NeedsYou({ rows, onOpen }) {
   </aside>
 }
 
-export default function Library({ docs, reading, percent, canAdd, onOpen, onFile }) {
+export default function Library({ top, docs, reading, percent, canAdd, onOpen, onFile }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState(lastFilter)
   const [over, setOver] = useState(false)
@@ -84,14 +85,13 @@ export default function Library({ docs, reading, percent, canAdd, onOpen, onFile
     onDrop: event => { event.preventDefault(); depth.current = 0; setOver(false); onFile([...event.dataTransfer.files]) },
   } : {}
   return <div className={`kb-library ${over ? 'is-over' : ''} ${needs.length ? 'has-queue' : ''}`} {...drag}>
-    <div className="kb-library-bar">
-      {docs.length > 0 && <>
-        <div className="kb-bar-card is-tabs"><div className="kb-filters" role="group" aria-label="Show"><Thumb at={`${chosen}:${hasArchived}`} />{FILTERS.filter(([key]) => key !== 'archived' || hasArchived).map(([key, label]) => <button type="button" key={key} aria-pressed={chosen === key} onClick={() => show(key)}>{label} <span>{groups[key].length}</span></button>)}</div></div>
-        <div className="kb-bar-card is-search"><div className="kb-search"><Search size={18} aria-hidden="true" /><input type="search" value={query} placeholder="Search documents" aria-label="Search documents" onChange={event => setQuery(event.target.value)} /></div></div></>}
-      {canAdd && <div className="kb-bar-card is-add"><input ref={picker} type="file" accept=".pdf,.txt,application/pdf,text/plain" hidden onChange={event => { const files = [...event.target.files]; event.target.value = ''; onFile(files) }} />
-        <button type="button" className="kb-button is-primary" disabled={Boolean(reading)} onClick={() => picker.current.click()}>Add document</button></div>}
-    </div>
+    {canAdd && top && createPortal(<><input ref={picker} type="file" accept=".pdf,.txt,application/pdf,text/plain" hidden onChange={event => { const files = [...event.target.files]; event.target.value = ''; onFile(files) }} />
+      <button type="button" className="kb-button is-primary" disabled={Boolean(reading)} onClick={() => picker.current.click()}>Add document</button></>, top)}
     <section className="kb-panel" aria-label="Documents">
+    {docs.length > 0 && <div className="kb-library-bar">
+      <div className="kb-filters" role="group" aria-label="Show"><Thumb at={`${chosen}:${hasArchived}`} />{FILTERS.filter(([key]) => key !== 'archived' || hasArchived).map(([key, label]) => <button type="button" key={key} aria-pressed={chosen === key} onClick={() => show(key)}>{label} <span>{groups[key].length}</span></button>)}</div>
+      <div className="kb-search"><Search size={18} aria-hidden="true" /><input type="search" value={query} placeholder="Search documents" aria-label="Search documents" onChange={event => setQuery(event.target.value)} /></div>
+    </div>}
     <table className="kb-table">
       <thead><tr>{COLUMNS.map(name => <th key={name} scope="col">{name}</th>)}<th scope="col"><span className="kb-hidden">Action</span></th></tr></thead>
       <tbody>
