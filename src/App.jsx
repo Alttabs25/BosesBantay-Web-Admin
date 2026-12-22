@@ -1,6 +1,5 @@
 import Services from './pages/Services'
 import BotWorkspace from './pages/BotWorkspace'
-import KnowledgeBaseV2 from './pages/KnowledgeBaseV2'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Login from './pages/Login'
 import ForgotPassword from './pages/ForgotPassword'
@@ -98,7 +97,7 @@ function App() {
             </RoleGuard>
           }
         />
-        <Route path="/knowledge-base-v2" element={<RoleGuard module="knowledgeBase"><KnowledgeBaseV2 /></RoleGuard>} />
+        <Route path="/knowledge-base-v2" element={<Navigate to="/knowledge-base" replace />} />
         <Route
           path="/directory"
           element={
