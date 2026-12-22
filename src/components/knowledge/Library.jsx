@@ -46,7 +46,7 @@ function NeedsYou({ rows, onOpen }) {
     <ul>{rows.map(({ doc, state: { state, label, version } }, i) => {
       const review = version?.review
       const left = review?.total ? review.total - review.done : null
-      const facts = [left === null ? about(version) : left ? `${left} left to check` : 'All checked', dated(version)].filter(Boolean).join(' · ')
+      const facts = [left === null ? about(version) : !left && 'All checked', dated(version)].filter(Boolean).join(' · ')
       const body = <>{state !== 'ready' && <span className="kb-queue-top"><State state={state}>{label}</State></span>}
         <strong>{doc.title}</strong><span className="kb-doc-about">{facts}</span>
         {review?.total ? <Progress {...review} label={`Sections checked in ${doc.title}`} /> : null}</>

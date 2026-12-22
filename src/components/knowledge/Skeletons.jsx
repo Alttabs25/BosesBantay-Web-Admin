@@ -11,10 +11,10 @@ export function ListSkeleton() {
 export function SectionSkeleton() {
   return <div className="kb-work">
     <div className="kb-work-head"><Bar w="40%" h={18} /></div>
-    <div className="kb-work-main"><div className="kb-answer"><header><Bar w={90} h={14} /></header><Bar w="90%" /></div>
+    <div className="kb-work-main"><Bar w={130} h={10} /><div className="kb-answer"><header><Bar w={90} h={14} /></header><Bar w="90%" /></div>
       <div className="kb-answer"><header><Bar w={90} h={14} /></header>{[0, 1, 2, 3].map(i => <div className="kb-bone-row" key={i}><Bar w={72} /><Bar w={`${60 - i * 8}%`} /></div>)}</div>
       <div className="kb-answer"><header><Bar w={90} h={14} /></header><i className="kb-bone" style={{ height: 96 }} /></div></div>
-    <div className="kb-source"><div className="kb-answer"><header><Bar w={110} h={14} /></header>{[96, 88, 93, 70, 91, 84, 60].map(width => <Bar key={width} w={`${width}%`} />)}</div></div>
+    <div className="kb-source"><Bar w={104} h={10} /><div className="kb-answer"><header><Bar w={110} h={14} /></header>{[96, 88, 93, 70, 91, 84, 60].map(width => <Bar key={width} w={`${width}%`} />)}</div></div>
   </div>
 }
 

@@ -157,12 +157,21 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
     title: version.status === 'superseded' ? `Make version ${version.version_no} live?` : 'Publish to residents?', danger: false, label: version.status === 'superseded' ? 'Make live' : 'Publish',
     message: [live ? `It replaces version ${live.version_no}.` : 'The bot starts using this document.', unchecked ? `${plural(unchecked, 'section')} not checked yet.` : '', unsaved ? `Unsaved changes in ${plural(unsaved, 'section')} are not included.` : ''].filter(Boolean).join(' '),
     run: () => act('publish', '/kb/publish', { version_id: shown }, 'Live') })
+  // Previous, Next and Approve can move past the part of the list that shows; bring the current row back.
+  const outline = useRef(null)
+  useEffect(() => {
+    const list = outline.current, row = list?.querySelector('[aria-current]')
+    if (!row) return
+    const box = list.getBoundingClientRect(), at = row.getBoundingClientRect()
+    if (at.top < box.top) list.scrollTop -= box.top - at.top + 8
+    else if (at.bottom > box.bottom) list.scrollTop += at.bottom - box.bottom + 8
+  }, [current?.id, ready])
   const listed = onlyWaiting ? items.filter(item => item.state === 'todo' || item === current) : items
   const [stateKey, stateLabel] = archived ? ['archived', 'Archived'] : VERSION_STATE[version?.status] || ['failed', 'Could not be read']
 
   return <div className="kb-review">
     <header className="kb-review-head">
-      <button type="button" className="kb-icon-button" aria-label="Back to documents" onClick={onBack}><ArrowLeft size={20} /></button>
+      <button type="button" className="kb-icon-button" aria-label="Back to documents" title="Back to documents" onClick={onBack}><ArrowLeft size={20} /></button>
       <div className="kb-review-title"><h2>{doc.title}</h2>
         <div>{versions.length > 1 ? <select aria-label="Version" value={shown} onChange={event => onGo({ v: event.target.value, s: null })}>{versions.map(v => <option key={v.id} value={v.id}>Version {v.version_no}{v === live ? ' (live)' : ''}, {shortDate(v.published_at || v.created_at)}</option>)}</select>
           : version && <span className="kb-quiet">Version {version.version_no}</span>}<State state={stateKey}>{stateLabel}</State></div></div>
@@ -170,7 +179,7 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
         {checking && ready && <span className="kb-refreshing is-inline" role="status" aria-label="Updating" />}
         {version && !archived && (canAdd || version.status === 'published') && <button type="button" className="kb-button" onClick={() => onTry(version)}>Try the bot</button>}
         {canApprove && archived && <button type="button" className="kb-button is-primary" disabled={Boolean(busy)} onClick={() => act('restore', '/kb/restore', { document_id: doc.id }, 'Restored')}>Restore</button>}
-        {canApprove && !archived && ready && ['ready', 'superseded'].includes(version.status) && <button type="button" className={`kb-button ${unchecked ? 'is-outline' : 'is-primary'}`} disabled={Boolean(busy)} onClick={publish}>{version.status === 'superseded' ? 'Make live' : 'Publish'}</button>}
+        {canApprove && !archived && ['ready', 'superseded'].includes(version?.status) && <button type="button" className={`kb-button ${!ready || unchecked ? 'is-outline' : 'is-primary'}`} disabled={!ready || Boolean(busy)} onClick={publish}>{version.status === 'superseded' ? 'Make live' : 'Publish'}</button>}
         <Menu label="More actions" items={menu} />
       </div>
     </header>
@@ -185,7 +194,7 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
           {progress.total > 0 && <div className="kb-outline-head"><strong>Sections</strong><Progress {...progress} label="Sections checked" /></div>}
           {canApprove && clean.length > 1 && <button type="button" className="kb-button kb-bulk" disabled={Boolean(busy)} onClick={() => setConfirm({ title: `Approve ${clean.length} sections?`, message: 'These have nothing flagged. Flagged sections stay for you to read.', label: 'Approve', danger: false, run: approveClean })}>{busy === 'several' ? 'Approving…' : `Approve ${clean.length} with nothing flagged`}</button>}
           {unchecked > 0 && progress.done > 0 && <label className="kb-check"><input type="checkbox" checked={onlyWaiting} onChange={event => setOnlyWaiting(event.target.checked)} />Only what is left ({unchecked})</label>}
-          <ol>{listed.map((item, i) => <li key={item.id} style={{ '--i': i }}><button type="button" className={`is-${item.state} ${item.flagged ? 'is-flagged' : ''}`} aria-current={item === current ? 'step' : undefined} onClick={() => open(item.id)}>
+          <ol ref={outline}>{listed.map((item, i) => <li key={item.id} style={{ '--i': i }}><button type="button" className={`is-${item.state} ${item.flagged ? 'is-flagged' : ''}`} aria-current={item === current ? 'step' : undefined} onClick={() => open(item.id)}>
             <i aria-hidden="true">{item.state === 'done' && <Check size={12} strokeWidth={3} />}</i><span>{outlineName(item.section.heading)}{comparison?.changes[item.id] && <em>{comparison.changes[item.id].kind === 'new' ? 'New' : 'Changed'}</em>}</span>
             <span className="kb-hidden">{item.state === 'done' ? ', checked' : item.state === 'todo' ? (item.flagged ? ', needs a closer look' : ', not checked') : ''}</span></button></li>)}</ol>
           {comparison?.removed.length > 0 && <details className="kb-removed"><summary>Removed ({comparison.removed.length})</summary><ul>{comparison.removed.map((name, i) => <li key={i}>{name}</li>)}</ul></details>}

@@ -102,7 +102,7 @@ export function Menu({ label, items }) {
     }
   }
   return <div className="kb-menu" ref={box} onKeyDown={onKeyDown}>
-    <button type="button" ref={trigger} className="kb-icon-button" aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}><MoreHorizontal size={20} /></button>
+    <button type="button" ref={trigger} className="kb-icon-button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}><MoreHorizontal size={20} /></button>
     {open && <div className="kb-menu-list" id={id} role="menu">{items.map(item =>
       <button type="button" key={item.label} role="menuitem" className={item.danger ? 'is-danger' : ''} onClick={() => { setOpen(false); trigger.current?.focus(); item.onSelect() }}>{item.label}</button>)}</div>}
   </div>

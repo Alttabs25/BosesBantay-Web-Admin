@@ -106,7 +106,7 @@ export default function TryBot({ active, scope, docs, drafts, canChat, reading, 
         {!turns.length && !busy && <div className="kb-chat-start"><p>Ask as a resident would</p>{ideasFrom && !ideas[ideasFrom] && <LineSkeletons label="Loading questions" />}{ideas[ideasFrom]?.length > 0 && <div className="kb-next">{ideas[ideasFrom].map(text => <button type="button" key={text} disabled={Boolean(reading)} onClick={() => ask(text)}>{text}</button>)}</div>}</div>}
       </div>
       <form onSubmit={event => { event.preventDefault(); ask(question) }}>
-        <input ref={input} type="text" value={question} maxLength={500} disabled={Boolean(reading)} aria-label="Question" placeholder={reading ? 'Available when the document is ready' : 'Magkano ang barangay clearance?'} onChange={event => setQuestion(event.target.value)} />
+        <input ref={input} type="text" value={question} maxLength={500} disabled={Boolean(reading)} aria-label="Question" placeholder={reading ? 'Available when the document is ready' : 'Type a question'} onChange={event => setQuestion(event.target.value)} />
         <button type="submit" className="kb-button is-primary" disabled={busy || Boolean(reading) || !question.trim()}>Ask</button>
       </form>
     </section>
