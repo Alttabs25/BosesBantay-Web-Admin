@@ -205,10 +205,10 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
       : !current ? <div className="kb-empty"><strong>No sections found</strong></div>
       : <div className="kb-review-body">
         <nav className="kb-outline" aria-label="Sections">
-          {progress.total > 0 && <div className="kb-outline-head"><strong>Sections</strong></div>}
-          {progress.total > 0 && <div className="kb-filters" role="group" aria-label="Show"><Thumb at={onlyWaiting} />
-            <button type="button" aria-pressed={!onlyWaiting} onClick={() => setOnlyWaiting(false)}>All<span>{items.length}</span></button>
-            <button type="button" aria-pressed={onlyWaiting} disabled={!unchecked} onClick={() => setOnlyWaiting(true)}>To check<span>{unchecked}</span></button></div>}
+          {progress.total > 0 && <div className="kb-outline-head"><strong>Sections</strong>
+            <div className="kb-filters" role="group" aria-label="Show"><Thumb at={onlyWaiting} />
+              <button type="button" aria-pressed={!onlyWaiting} onClick={() => setOnlyWaiting(false)}>All<span>{items.length}</span></button>
+              <button type="button" aria-pressed={onlyWaiting} disabled={!unchecked} onClick={() => setOnlyWaiting(true)}>To check<span>{unchecked}</span></button></div></div>}
           <ol ref={outline}>{listed.map((item, i) => {
             const { label, number, title } = outlineName(item.section.heading)
             return <li key={item.id} style={{ '--i': i }}><button type="button" className={`is-${item.state} ${item.flagged ? 'is-flagged' : ''}`} aria-current={item === current ? 'step' : undefined} onClick={() => open(item.id)}>
