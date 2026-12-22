@@ -98,6 +98,7 @@ export default function Library({ docs, reading, percent, canAdd, onOpen, onFile
         {pending && <tr><td colSpan={COLUMNS.length + 1} className="kb-reading-cell"><div className="kb-doc-reading"><Reading title={reading} percent={percent}><span className="kb-doc-name">{reading}</span></Reading></div></td></tr>}
         {shown.map((row, i) => <Row key={row.doc.id} {...row} order={i} percent={percent} onOpen={onOpen} />)}
       </tbody></table>}
+    {canAdd && !reading && shown.length > 0 && <button type="button" className="kb-dropzone" onClick={() => picker.current.click()}>Drop a PDF or TXT file here</button>}
     {docs.length === 0 && !pending && <div className="kb-empty"><strong>No documents yet</strong>{canAdd && <span>Drop a PDF or TXT file here</span>}</div>}
     {docs.length > 0 && shown.length === 0 && !pending && (wanted ? <div className="kb-empty"><strong>No match for “{query.trim()}”</strong><button type="button" className="kb-link" onClick={() => setQuery('')}>Clear search</button></div>
       : <div className="kb-empty"><strong>{chosen === 'review' ? 'Nothing to review' : chosen === 'live' ? 'Nothing is live yet' : 'No documents here'}</strong></div>)}

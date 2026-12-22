@@ -414,6 +414,17 @@ button.kb-queue-card:hover { background:#f6f9fe; }
   .kb-work-head { flex-wrap:wrap; gap:8px 16px; padding:14px var(--gutter); } .kb-work-main { padding:var(--gutter) var(--gutter) 0; } .kb-source { padding:var(--gutter); } .kb-answer { --pad:15px; } .kb-answer dl > div { grid-template-columns:98px minmax(0,1fr); gap:10px; padding:12px var(--pad); } .kb-stage-bar { padding:12px; gap:8px; } .kb-stage-bar .kb-button { padding:0 16px; } .kb-stage-bar .is-primary { min-width:0; }
   .kb-chat form .kb-button { right:23px; } .kb-ask, .kb-reply { max-width:92%; } .kb-chat-start > p { font-size:22px; }
 }
+/* Library: both cards reach the bottom of the screen, and the free space takes a dropped file. */
+.kb-dropzone { display:none; }
+@media (min-width:1024px) {
+  .kb-library { flex:1 0 auto; align-items:stretch; }
+  .kb-library .kb-panel:not(.kb-queue) { display:flex; flex-direction:column; }
+  .kb-library .kb-table { flex:none; }
+  .kb .kb-library .kb-dropzone { display:grid; place-items:center; flex:1; min-height:120px; margin:0 var(--gutter) var(--gutter); border:1.5px dashed var(--field); border-radius:var(--radius-l); background:none; font-size:14.5px; font-weight:500; color:var(--soft); transition:background-color .25s, border-color .25s, color .25s; }
+  .kb .kb-library .kb-dropzone:hover { background:#fff; border-color:var(--blue); color:var(--blue-dark); }
+}
+.kb tr.kb-doc > * { transition:background-color .25s, border-color .25s; }
+.kb .kb-doc:hover .kb-doc-name { color:var(--blue-dark); }
 /* Motion. Only movement and fading, so long lists stay smooth to scroll. */
 @keyframes kb-forward { from { opacity:0; transform:translateX(26px); } }
 @keyframes kb-backward { from { opacity:0; transform:translateX(-26px); } }
