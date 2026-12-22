@@ -116,8 +116,12 @@ export function GrowingText({ value, onChange, ...rest }) {
     if (!element) return
     const fit = () => { element.style.height = 'auto'; element.style.height = `${element.scrollHeight + 2}px` }
     fit()
-    window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
+    // The lines wrap differently once the font arrives or the column changes width.
+    let width = element.clientWidth
+    const watch = new ResizeObserver(() => { if (element.clientWidth !== width) { width = element.clientWidth; fit() } })
+    watch.observe(element)
+    document.fonts?.ready.then(fit)
+    return () => watch.disconnect()
   }, [value])
   return <textarea ref={box} rows={1} value={value} onChange={event => onChange(event.target.value)} {...rest} />
 }
