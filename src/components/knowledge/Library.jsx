@@ -12,7 +12,7 @@ function Row({ doc, state, percent, onOpen }) {
   const review = state.state === 'processing' ? null : version?.review
   const unfinished = review && review.done < review.total
   const openable = state.state !== 'processing' || state.live
-  return <li><button type="button" className="kb-doc" disabled={!openable} onClick={() => onOpen(doc)} onPointerEnter={() => openable && prefetch(openableVersions(doc)[0])} onFocus={() => openable && prefetch(openableVersions(doc)[0])}>
+  return <li><button type="button" className={`kb-doc ${state.state === 'processing' ? 'is-reading' : ''}`} disabled={!openable} onClick={() => onOpen(doc)} onPointerEnter={() => openable && prefetch(openableVersions(doc)[0])} onFocus={() => openable && prefetch(openableVersions(doc)[0])}>
     <span className="kb-doc-name">{doc.title}{doc.is_sample && <small>Sample</small>}</span>
     <span className="kb-doc-progress">{state.state === 'processing' ? <Reading title={doc.title} percent={percent} />
       : version?.review === undefined && state.group !== 'archived' ? <i className="kb-bone" style={{ width: 90, height: 8 }} aria-label="Counting" />
@@ -49,7 +49,7 @@ export default function Library({ docs, reading, percent, canAdd, onOpen, onFile
         <button type="button" className="kb-button is-primary" disabled={Boolean(reading)} onClick={() => picker.current.click()}>Add document</button></>}
     </div>
     {(review.length > 0 || pending) && <section><h2>To review <span>{review.length + (pending ? 1 : 0)}</span></h2>
-      {pending && <ul className="kb-docs"><li><div className="kb-doc is-pending"><span className="kb-doc-name">{reading}</span><span className="kb-doc-progress"><Reading title={reading} percent={percent} /></span><span className="kb-doc-date" /><State state="processing">Reading</State><span /></div></li></ul>}
+      {pending && <ul className="kb-docs"><li><div className="kb-doc is-reading"><span className="kb-doc-name">{reading}</span><span className="kb-doc-progress"><Reading title={reading} percent={percent} /></span></div></li></ul>}
       {list(review)}</section>}
     {live.length > 0 && <section><h2>Live <span>{live.length}</span></h2>{list(live)}</section>}
     {archived.length > 0 && <details className="kb-archived" open={wanted ? true : undefined}><summary>Archived <span>{archived.length}</span></summary>{list(archived)}</details>}

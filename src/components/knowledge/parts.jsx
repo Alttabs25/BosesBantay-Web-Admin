@@ -25,11 +25,13 @@ export function Reading({ title, percent }) {
   const stage = mine && (mine.stage || (mine.percent >= 90 ? 'embed' : mine.percent >= 10 ? 'enrich' : 'parse'))
   const at = Math.max(0, STAGES.findIndex(([key]) => key === (stage === 'done' ? 'embed' : stage)))
   const label = mine ? STAGES[at][1] : 'Sending the file'
-  // The service counts 10 to 70 across the sections.
-  const part = stage === 'enrich' ? Math.min(100, Math.max(0, Math.round((mine.percent - 10) / 0.6))) : null
+  // The service counts 10 to 70 across the sections. None done yet (the model is still loading) counts as unmeasured, so the bar keeps moving.
+  const done = stage === 'enrich' ? Math.min(100, Math.round((mine.percent - 10) / 0.6)) : 0
+  const part = done > 0 ? done : null
   return <span className="kb-reading" role="progressbar" aria-label={`${label}: ${title}`} {...(part === null ? {} : { 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': part })}>
-    <span className="kb-stages" aria-hidden="true">{STAGES.map(([key], i) => <i key={key} className={!mine || i > at ? '' : i < at || stage === 'done' ? 'is-done' : part === null ? 'is-moving' : 'is-now'}>{i === at && part !== null && <b style={{ width: `${part}%` }} />}</i>)}</span>
-    <span className={`kb-stage-label ${part === null ? '' : 'is-measured'}`}>{label}{part !== null && <span className="kb-progress-count">{part}%</span>}</span>
+    <span className="kb-stage-label">{label}{mine && <small>Step {at + 1} of {STAGES.length}</small>}</span>
+    {part !== null && <span className="kb-progress-count">{part}%</span>}
+    <span className={`kb-track ${part === null ? 'is-moving' : ''}`} aria-hidden="true"><b style={part === null ? undefined : { width: `${part}%` }} /></span>
   </span>
 }
 

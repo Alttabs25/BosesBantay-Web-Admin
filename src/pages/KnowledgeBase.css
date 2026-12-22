@@ -206,12 +206,16 @@ button.kb-doc:hover:not(:disabled) { background:var(--hover); }
 .kb-refreshing { position:absolute; left:0; right:0; bottom:-1px; height:2px; overflow:hidden; pointer-events:none; }
 .kb-refreshing::after { content:''; display:block; width:30%; height:100%; background:var(--blue); animation:kb-move 1.2s ease-in-out infinite; }
 .kb-refreshing.is-inline { position:relative; flex:none; bottom:0; width:48px; border-radius:2px; }
-.kb-reading { display:grid; gap:5px; grid-column:1 / -1; }
-.kb-stages { display:grid; grid-template-columns:1fr 2fr 1fr; gap:3px; }
-.kb-stages i { position:relative; height:6px; overflow:hidden; border-radius:3px; background:#e6ecf2; }
-.kb-stages i.is-done { background:var(--green); } .kb-stages i b { display:block; height:100%; background:var(--blue); transition:width .4s; }
-.kb-stages i.is-moving::after { content:''; position:absolute; inset:0; width:45%; background:var(--blue); animation:kb-move 1.3s ease-in-out infinite; }
-.kb-stage-label { display:flex; justify-content:space-between; gap:8px; font-size:12px; font-weight:600; color:var(--body); }
+.kb-doc.is-reading { grid-template-columns:minmax(0,1fr); gap:4px; padding:18px 20px; }
+.kb-doc.is-reading > :not(.kb-doc-name, .kb-doc-progress) { display:none; }
+.kb-reading { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; column-gap:16px; }
+.kb-stage-label { font-size:13px; color:var(--soft); }
+.kb-stage-label small { font-size:13px; }
+.kb-stage-label small::before { content:'\00b7'; margin:0 8px; }
+.kb-reading .kb-progress-count { font-size:20px; font-weight:600; line-height:1; letter-spacing:-.02em; color:var(--ink); }
+.kb-track { position:relative; grid-column:1 / -1; height:4px; margin-top:12px; overflow:hidden; border-radius:99px; background:#e9eef4; }
+.kb-track b { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg, var(--blue), #4ea3e0); transition:width .6s ease; }
+.kb-track.is-moving b { width:35%; animation:kb-move 1.5s ease-in-out infinite; }
 
 /* Wide enough for columns: the workspace fills the height and each column scrolls on its own. */
 @media (min-width:861px) {
@@ -239,7 +243,7 @@ button.kb-doc:hover:not(:disabled) { background:var(--hover); }
   .kb-outline { position:static; max-height:none; padding:14px 16px; border-bottom:1px solid var(--line); } .kb-outline-head, .kb-check, .kb-removed { padding-inline:0; } .kb-outline ol { display:none; } .kb-outline-select { display:block; width:100%; min-height:44px; }
   .kb-stage { border-left:0; }
   .kb-stage-bar { border-radius:0 0 var(--radius-l) var(--radius-l); }
-  .kb-doc .kb-reading { grid-column:1 / -1; } .kb-try { grid-template-columns:minmax(0,1fr); height:auto; } .kb-chat { height:calc(100vh - 200px); min-height:420px; } .kb-behind { overflow:visible; border-left:0; border-top:1px solid var(--line); border-radius:0 0 var(--radius-l) var(--radius-l); }
+  .kb-try { grid-template-columns:minmax(0,1fr); height:auto; } .kb-chat { height:calc(100vh - 200px); min-height:420px; } .kb-behind { overflow:visible; border-left:0; border-top:1px solid var(--line); border-radius:0 0 var(--radius-l) var(--radius-l); }
 }
 @media (max-width:639px) { .kb { margin:-16px; height:calc(100% + 32px); padding:0 12px 12px; } .kb-places { margin-inline:-12px; } .kb-stage-bar { bottom:-12px; } }
 @media (max-width:520px) {
