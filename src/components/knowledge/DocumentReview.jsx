@@ -175,16 +175,20 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
 
   return <div className="kb-review">
     <header className="kb-review-head">
-      <button type="button" className="kb-icon-button" aria-label="Back to documents" title="Back to documents" onClick={onBack}><ArrowLeft size={20} /></button>
-      <div className="kb-review-title"><h2>{doc.title}</h2>
-        <div>{versions.length > 1 ? <select aria-label="Version" value={shown} onChange={event => onGo({ v: event.target.value, s: null })}>{versions.map(v => <option key={v.id} value={v.id}>Version {v.version_no}{v === live ? ' (live)' : ''}, {shortDate(v.published_at || v.created_at)}</option>)}</select>
-          : version && <span>Version {version.version_no}</span>}
-          {version?.page_count > 0 && <span>{plural(version.page_count, 'page')}</span>}
-          {(version?.published_at || version?.created_at) && <span>{shortDate(version.published_at || version.created_at)}</span>}</div></div>
-      <div className="kb-review-col is-status"><span>Status</span><div><State state={stateKey}>{stateLabel}</State></div></div>
-      <div className={`kb-review-col is-checked ${progress.total > 0 && progress.done === progress.total ? 'is-full' : ''}`}>
-        {progress.done > 0 && <svg className="kb-ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" /><circle cx="22" cy="22" r="19" pathLength="100" strokeDasharray={`${progress.done / progress.total * 100} 100`} /></svg>}
-        <span>Checked</span><div>{progress.total > 0 ? <Progress {...progress} label="Sections checked" /> : '–'}</div></div>
+      <div className="kb-review-card is-title">
+        <button type="button" className="kb-icon-button" aria-label="Back to documents" title="Back to documents" onClick={onBack}><ArrowLeft size={20} /></button>
+        <div className="kb-review-title"><h2>{doc.title}</h2>
+          <div>{versions.length > 1 ? <select aria-label="Version" value={shown} onChange={event => onGo({ v: event.target.value, s: null })}>{versions.map(v => <option key={v.id} value={v.id}>Version {v.version_no}{v === live ? ' (live)' : ''}, {shortDate(v.published_at || v.created_at)}</option>)}</select>
+            : version && <span>Version {version.version_no}</span>}
+            {version?.page_count > 0 && <span>{plural(version.page_count, 'page')}</span>}
+            {(version?.published_at || version?.created_at) && <span>{shortDate(version.published_at || version.created_at)}</span>}</div></div>
+      </div>
+      <div className="kb-review-card is-facts">
+        <div className="kb-review-col is-status"><span>Status</span><div><State state={stateKey}>{stateLabel}</State></div></div>
+        <div className={`kb-review-col is-checked ${progress.total > 0 && progress.done === progress.total ? 'is-full' : ''}`}>
+          {progress.done > 0 && <svg className="kb-ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" /><circle cx="22" cy="22" r="19" pathLength="100" strokeDasharray={`${progress.done / progress.total * 100} 100`} /></svg>}
+          <span>Checked</span><div>{progress.total > 0 ? <Progress {...progress} label="Sections checked" /> : '–'}</div></div>
+      </div>
       <div className="kb-actions">
         {checking && ready && <span className="kb-refreshing is-inline" role="status" aria-label="Updating" />}
         {version && !archived && (canAdd || version.status === 'published') && <button type="button" className="kb-button" onClick={() => onTry(version)}>Try the bot</button>}

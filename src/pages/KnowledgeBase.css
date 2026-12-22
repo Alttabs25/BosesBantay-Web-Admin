@@ -133,11 +133,13 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 
 /* One document: a bar, the list of sections, and the section being worked on. Each floats on its own. */
 .kb-review { display:flex; flex-direction:column; gap:16px; padding-top:20px; }
-.kb-review-head { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto auto; grid-template-areas:'back title status checked actions'; align-items:center; column-gap:16px; min-height:var(--bar); padding:16px var(--gutter); border-radius:var(--radius-xl); background:var(--panel); box-shadow:var(--float); box-sizing:border-box; }
-.kb-review-head > :first-child { grid-area:back; } .kb-review-head > .kb-actions { grid-area:actions; }
-/* The same columns as the documents table: a small heading over its value, ruled off from its neighbours. */
-.kb-review-col { display:grid; align-content:center; gap:6px; align-self:stretch; padding:0 24px; border-left:1px solid var(--line); }
-.kb-review-col.is-status { grid-area:status; min-width:120px; } .kb-review-col.is-checked { grid-area:checked; min-width:170px; border-right:1px solid var(--line); }
+.kb-review-head { display:flex; flex-wrap:wrap; gap:14px; align-items:stretch; }
+/* Three cards side by side: what it is, where it stands, what you can do. */
+.kb-review-card, .kb-review-head > .kb-actions { min-height:var(--bar); padding:14px var(--gutter); border-radius:var(--radius-xl); background:var(--panel); box-shadow:var(--float); box-sizing:border-box; }
+.kb-review-card { display:flex; align-items:center; gap:16px; } .kb-review-card.is-title { flex:1000 1 360px; min-width:0; }
+.kb-review-head > .kb-actions { flex:1 0 auto; justify-content:flex-end; padding-inline:16px; }
+.kb-review-col { display:grid; align-content:center; gap:6px; align-self:stretch; } .kb-review-col + .kb-review-col { padding-left:24px; margin-left:8px; border-left:1px solid var(--line); }
+.kb-review-col.is-status { min-width:96px; } .kb-review-col.is-checked { min-width:104px; }
 .kb .kb-review-col > span { font-size:11.5px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--soft); }
 .kb-review-col { grid-template-columns:auto auto; grid-template-areas:'label label' 'mark value'; column-gap:8px; row-gap:2px; justify-content:start; }
 .kb-review-col > span { grid-area:label; } .kb-review-col > div { grid-area:value; min-height:26px; display:flex; align-items:center; }
@@ -359,11 +361,6 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 @media (min-width:861px) and (max-width:1180px) {
   .kb-table :is(th,td) { padding-inline:10px; } .kb-table tr > :nth-child(4):not(:last-child) { display:none; } .kb-library-bar .kb-search { flex:1 1 140px; }
 }
-@media (max-width:1360px) and (min-width:640px) {
-  .kb-review-head { grid-template-columns:auto auto minmax(0,1fr) auto; grid-template-areas:'back title title actions' '. status checked checked'; row-gap:12px; }
-  .kb-review-col { padding:12px 24px 0 0; border:0; border-top:1px solid var(--line); } .kb-review-col.is-checked { max-width:300px; padding:12px 0 0 24px; border-right:0; border-left:1px solid var(--line); }
-  .kb-review-col.is-status { min-width:96px; }
-}
 @media (min-width:1181px) {
   .kb-work { container-type:size; overflow:auto; align-content:start; grid-template-rows:auto auto; }
   .kb-work-head { position:sticky; top:0; z-index:4; border-radius:var(--radius-xl) var(--radius-xl) 0 0; }
@@ -385,8 +382,8 @@ button.kb-queue-card:hover { background:#f6f9fe; }
   .kb-doc-action .kb-button.is-go { justify-content:center; width:100%; min-height:48px; padding:0 22px; } .kb-doc-action .is-go svg { display:none; }
   .kb-library-bar { padding:0 0 16px; border:0; background:none; } .kb-filters { order:3; width:100%; box-sizing:border-box; background:#cbd7ee; } .kb-filters button { flex:1 1 auto; padding:0 8px; color:#2b3a58; } .kb-search { flex:1; margin-left:0; }
   .kb-work-head { position:static; backdrop-filter:none; }
-  .kb-review-head { grid-template-columns:auto minmax(0,1fr) minmax(0,1fr); grid-template-areas:'back title title' 'status status checked' 'actions actions actions'; row-gap:14px; } .kb-review-head > .kb-actions { width:100%; }
-  .kb-review-col { padding:12px 0 0; border:0; border-top:1px solid var(--line); } .kb-review-col.is-checked { min-width:0; padding-left:16px; border-right:0; } .kb-review-head > .kb-actions .kb-button { flex:1; }
+  .kb-review-head { gap:10px; } .kb-review-card, .kb-review-head > .kb-actions { width:100%; } .kb-review-card.is-title { flex-basis:100%; }
+  .kb-review-head > .kb-actions .kb-button { flex:1; }
   .kb-review-body { grid-template-columns:minmax(0,1fr); }
   .kb-outline { padding:0 var(--gutter) var(--gutter); } .kb-outline-head { margin:0 calc(var(--gutter) * -1); padding:0 var(--gutter); } .kb-removed { padding-inline:0; } .kb-outline-foot { min-height:0; margin-top:0; padding-block:14px; } .kb-outline ol { display:none; } .kb-outline-select { display:block; width:100%; min-height:48px; }
   .kb-try { grid-template-columns:minmax(0,1fr); height:auto; } .kb-chat { height:calc(100vh - 200px); min-height:440px; } .kb-behind { overflow:visible; }
