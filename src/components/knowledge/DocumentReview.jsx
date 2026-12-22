@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Check } from 'lucide-react'
 import { useToast } from '../../context/ToastContext'
 import { documentRequest } from '../../lib/documentAdmin'
+import { read, recall, remember } from '../../lib/kbStore'
+import { ReviewSkeleton } from './Skeletons'
 import { compareVersions, nextWaiting, openableVersions, progressOf, reviewItems } from '../../lib/knowledgeReview'
 import ConfirmDialog from '../ConfirmDialog'
 import SectionWork from './SectionWork'
@@ -19,6 +21,8 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
   const live = doc.status !== 'archived' && published
   const version = versions.find(v => v.id === versionId) || versions.find(v => v.status === 'ready' && (!published || v.version_no > published.version_no)) || published || versions[0]
   const [data, setData] = useState(null)
+  const [checking, setChecking] = useState(false)
+  const changedAt = useRef(0) // a reply asked for before a change here must not undo it
   const [failed, setFailed] = useState('')
   const [fresh, setFresh] = useState(() => new Set())
   const [errors, setErrors] = useState({})
@@ -32,16 +36,20 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
 
   const wanted = useRef(shown) // the version on screen now, so a late reply about another one is ignored
   useEffect(() => { wanted.current = shown }, [shown])
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ fresh = false } = {}) => {
     if (!shown) return null
-    setFailed('')
+    setFailed(''); setChecking(true)
+    const asked = Date.now()
     try {
-      const result = await documentRequest('/kb/review', { version_id: shown })
-      if (wanted.current === shown) setData({ ...result, for: shown })
+      const result = await read('/kb/review', { version_id: shown }, { fresh })
+      if (wanted.current === shown && changedAt.current <= asked) setData({ ...result, for: shown })
       return result
     } catch (error) { if (wanted.current === shown) setFailed(error.message); return null }
+    finally { if (wanted.current === shown) setChecking(false) }
   }, [shown])
-  useEffect(() => { setData(null); setErrors({}); load() }, [load])
+  // What was loaded before shows at once; the request then brings it up to date.
+  useEffect(() => { const known = shown && recall('/kb/review', { version_id: shown }); setData(known ? { ...known, for: shown } : null); setErrors({}); load() }, [shown, load])
+  useEffect(() => { if (data) { const { for: id, ...result } = data; remember('/kb/review', { version_id: id }, result) } }, [data])
 
   const ready = data?.for === shown ? data : null
   const items = useMemo(() => ready ? reviewItems(ready, fresh) : [], [ready, fresh])
@@ -51,7 +59,7 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
     setLiveSections(null)
     if (!compareWith) return
     let current = true
-    documentRequest('/kb/review', { version_id: compareWith }).then(result => { if (current) setLiveSections(result.sections) }).catch(() => {}) // the review works without the comparison
+    read('/kb/review', { version_id: compareWith }).then(result => { if (current) setLiveSections(result.sections) }).catch(() => {}) // the review works without the comparison
     return () => { current = false }
   }, [compareWith])
   const comparison = useMemo(() => ready && liveSections ? compareVersions(ready.sections, liveSections) : null, [ready, liveSections])
@@ -73,6 +81,7 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
     const fields = approve && edits[card.id] ? { ...edits[card.id], requirements: edits[card.id].requirements.map(x => x.trim()).filter(Boolean), steps: edits[card.id].steps.map(x => x.trim()).filter(Boolean) } : null
     try {
       const result = await documentRequest('/kb/card', { card_id: card.id, approve, ...(fields ? { fields } : {}) })
+      changedAt.current = Date.now()
       setData(previous => ({ ...previous, cards: previous.cards.map(row => row.id !== card.id ? row : { ...row, ...(fields ? { ...fields, fee_note: fields.fee, fee_amount: null } : {}), status: result.status }) }))
       edit(card.id, null)
     } catch (error) { throw Object.assign(error, { item: card.id }) }
@@ -81,6 +90,7 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
     const text = (approve ? edits[unit.id] ?? unit.content : unit.content).trim()
     try {
       const result = await documentRequest('/kb/tagalog', { unit_id: unit.id, text, approve })
+      changedAt.current = Date.now()
       setData(previous => ({ ...previous, tagalog: previous.tagalog.map(row => row.id !== unit.id ? row : { ...row, content: text.split(/\s+/).join(' '), review_state: result.review_state, is_live: result.is_live }) }))
       setFresh(previous => { const next = new Set(previous); next.delete(unit.id); return next })
       edit(unit.id, null)
@@ -120,7 +130,7 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
   async function fill() {
     const before = new Set(ready.tagalog.map(unit => unit.id))
     if (!await attempt('fill', () => documentRequest('/kb/tagalog-fill', { version_id: shown }))) return
-    const result = await load()
+    const result = await load({ fresh: true })
     const added = (result?.tagalog || []).filter(unit => !before.has(unit.id))
     setFresh(previous => new Set([...previous, ...added.map(unit => unit.id)]))
     showToast(added.length ? `Tagalog written for ${plural(added.length, 'section')}` : 'No Tagalog could be written. Please try again later.', added.length ? 'success' : 'error')
@@ -157,6 +167,7 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
         <div>{versions.length > 1 ? <select aria-label="Version" value={shown} onChange={event => onGo({ v: event.target.value, s: null })}>{versions.map(v => <option key={v.id} value={v.id}>Version {v.version_no}{v === live ? ' (live)' : ''}, {shortDate(v.published_at || v.created_at)}</option>)}</select>
           : version && <span className="kb-quiet">Version {version.version_no}</span>}<State state={stateKey}>{stateLabel}</State></div></div>
       <div className="kb-actions">
+        {checking && ready && <span className="kb-refreshing is-inline" role="status" aria-label="Updating" />}
         {version && !archived && (canAdd || version.status === 'published') && <button type="button" className="kb-button" onClick={() => onTry(version)}>Try the bot</button>}
         {canApprove && archived && <button type="button" className="kb-button is-primary" disabled={Boolean(busy)} onClick={() => act('restore', '/kb/restore', { document_id: doc.id }, 'Restored')}>Restore</button>}
         {canApprove && !archived && ready && ['ready', 'superseded'].includes(version.status) && <button type="button" className={`kb-button ${unchecked ? 'is-outline' : 'is-primary'}`} disabled={Boolean(busy)} onClick={publish}>{version.status === 'superseded' ? 'Make live' : 'Publish'}</button>}
@@ -164,9 +175,10 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
       </div>
     </header>
     {(version?.parse_report?.warnings || []).map((warning, i) => <p key={i} className="kb-look">{warning}</p>)}
-    {failed ? <div className="kb-empty" role="alert"><strong>{failed}</strong><button type="button" className="kb-button" onClick={load}>Try again</button></div>
+    {failed && ready && <p className="kb-problem" role="alert">{failed} <button type="button" className="kb-link" onClick={() => load({ fresh: true })}>Try again</button></p>}
+    {failed && !ready ? <div className="kb-empty" role="alert"><strong>{failed}</strong><button type="button" className="kb-button" onClick={load}>Try again</button></div>
       : !version ? <div className="kb-empty"><strong>This file could not be read</strong>{canAdd && <button type="button" className="kb-button" disabled={Boolean(reading)} onClick={onUpload}>Choose another file</button>}</div>
-      : !ready ? <div className="kb-loading" role="status" aria-label="Loading"><i /><i /><i /></div>
+      : !ready ? <ReviewSkeleton />
       : !current ? <div className="kb-empty"><strong>No sections found</strong></div>
       : <div className="kb-review-body">
         <nav className="kb-outline" aria-label="Sections">

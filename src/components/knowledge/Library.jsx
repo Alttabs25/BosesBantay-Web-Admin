@@ -1,16 +1,21 @@
 import { useRef, useState } from 'react'
 import { ChevronRight, Search } from 'lucide-react'
-import { documentState } from '../../lib/knowledgeReview'
-import { Progress, Reading, State, shortDate } from './parts'
+import { documentState, openableVersions } from '../../lib/knowledgeReview'
+import { read } from '../../lib/kbStore'
+import { Progress, Reading, State, sameName, shortDate } from './parts'
+
+// Start loading the sections while the pointer is still on the row, so opening it feels immediate.
+const prefetch = version => { if (version) read('/kb/review', { version_id: version.id }).catch(() => {}) }
 
 function Row({ doc, state, percent, onOpen }) {
   const { version } = state
   const review = state.state === 'processing' ? null : version?.review
   const unfinished = review && review.done < review.total
   const openable = state.state !== 'processing' || state.live
-  return <li><button type="button" className="kb-doc" disabled={!openable} onClick={() => onOpen(doc)}>
+  return <li><button type="button" className="kb-doc" disabled={!openable} onClick={() => onOpen(doc)} onPointerEnter={() => openable && prefetch(openableVersions(doc)[0])} onFocus={() => openable && prefetch(openableVersions(doc)[0])}>
     <span className="kb-doc-name">{doc.title}{doc.is_sample && <small>Sample</small>}</span>
     <span className="kb-doc-progress">{state.state === 'processing' ? <Reading title={doc.title} percent={percent} />
+      : version?.review === undefined && state.group !== 'archived' ? <i className="kb-bone" style={{ width: 90, height: 8 }} aria-label="Counting" />
       : unfinished && (state.group === 'review' ? <Progress {...review} label={`Sections checked in ${doc.title}`} /> : state.group === 'live' && <span className="kb-left">{review.total - review.done} to check</span>)}</span>
     <span className="kb-doc-date">{shortDate(version?.published_at || version?.created_at)}</span>
     <State state={state.state}>{state.label}</State>
@@ -28,7 +33,7 @@ export default function Library({ docs, reading, percent, canAdd, onOpen, onFile
   const group = key => rows.filter(row => row.state.group === key)
   const review = group('review'), live = group('live'), archived = group('archived')
   // Until the document service lists the new version, show the chosen file here so the upload is never invisible.
-  const pending = reading && !docs.some(doc => doc.title === reading && documentState(doc).state === 'processing')
+  const pending = reading && !docs.some(doc => sameName(doc.title, reading) && documentState(doc).state === 'processing')
   const accept = canAdd && !reading
   const drag = accept ? {
     onDragEnter: event => { if (event.dataTransfer.types.includes('Files')) { depth.current++; setOver(true) } },

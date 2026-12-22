@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { documentRequest } from '../../lib/documentAdmin'
 import { relatedTopicReply } from '../../lib/relatedTopics'
 import { newestFirst, sampleQuestions } from '../../lib/knowledgeReview'
+import { read } from '../../lib/kbStore'
+import { LineSkeletons } from './Skeletons'
 import { chunkParagraphs } from '../../lib/chunkDisplay'
 
 // Bold text, and the [1] that points at a source shown as a small raised number.
@@ -32,11 +34,11 @@ export default function TryBot({ active, scope, docs, drafts, canChat, reading, 
   function restart() { run.current++; lock.current = false; session.current = crypto.randomUUID(); setTurns([]); setPicked(null); setError(''); setBusy(false) }
   const lastScope = useRef(scopeId)
   useEffect(() => { if (lastScope.current !== scopeId) { lastScope.current = scopeId; restart() } }, [scopeId])
-  useEffect(() => { if (active) { documentRequest('/kb/unanswered', {}).then(result => setUnanswered(result.questions)).catch(() => setUnanswered([])); input.current?.focus({ preventScroll: true }) } }, [active])
+  useEffect(() => { if (active) { read('/kb/unanswered', {}).then(result => setUnanswered(result.questions)).catch(() => setUnanswered([])); input.current?.focus({ preventScroll: true }) } }, [active])
   // Ready-made questions come from the version being tried, or from the document that went live last.
   const newestLive = (docs || []).filter(doc => doc.status === 'published').flatMap(doc => newestFirst(doc.versions).filter(version => version.status === 'published')).sort((a, b) => String(b.published_at).localeCompare(String(a.published_at)))[0]?.id
   const ideasFrom = scopeId || newestLive || ''
-  useEffect(() => { if (active && ideasFrom && !ideas[ideasFrom]) documentRequest('/kb/review', { version_id: ideasFrom }).then(result => setIdeas(previous => ({ ...previous, [ideasFrom]: sampleQuestions(result) }))).catch(() => {}) }, [active, ideasFrom, ideas])
+  useEffect(() => { if (active && ideasFrom && !ideas[ideasFrom]) read('/kb/review', { version_id: ideasFrom }).then(result => setIdeas(previous => ({ ...previous, [ideasFrom]: sampleQuestions(result) }))).catch(() => {}) }, [active, ideasFrom, ideas])
   const taken = useRef(null) // React may run an effect twice; a question sent here is asked once
   useEffect(() => { if (active && asked && taken.current !== asked) { taken.current = asked; onAsked(); if (lock.current) setQuestion(asked.text); else ask(asked.text) } }) // runs after a change of version has cleared the conversation
   useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight }, [turns, busy, error])
@@ -101,7 +103,7 @@ export default function TryBot({ active, scope, docs, drafts, canChat, reading, 
         </div>)}
         {busy && <div className="kb-typing" role="status" aria-label="The bot is answering"><i /><i /><i /></div>}
         {error && <div className="kb-problem" role="alert">{error} <button type="button" className="kb-link" onClick={() => ask(lastQuestion || '', true)}>Try again</button></div>}
-        {!turns.length && !busy && <div className="kb-chat-start"><p>Ask as a resident would</p>{ideas[ideasFrom]?.length > 0 && <div className="kb-next">{ideas[ideasFrom].map(text => <button type="button" key={text} disabled={Boolean(reading)} onClick={() => ask(text)}>{text}</button>)}</div>}</div>}
+        {!turns.length && !busy && <div className="kb-chat-start"><p>Ask as a resident would</p>{ideasFrom && !ideas[ideasFrom] && <LineSkeletons label="Loading questions" />}{ideas[ideasFrom]?.length > 0 && <div className="kb-next">{ideas[ideasFrom].map(text => <button type="button" key={text} disabled={Boolean(reading)} onClick={() => ask(text)}>{text}</button>)}</div>}</div>}
       </div>
       <form onSubmit={event => { event.preventDefault(); ask(question) }}>
         <input ref={input} type="text" value={question} maxLength={500} disabled={Boolean(reading)} aria-label="Question" placeholder={reading ? 'Available when the document is ready' : 'Magkano ang barangay clearance?'} onChange={event => setQuestion(event.target.value)} />
@@ -113,6 +115,7 @@ export default function TryBot({ active, scope, docs, drafts, canChat, reading, 
         {answer.sources.map((source, i) => <article key={i}><header><strong>{source.heading || source.filename}</strong>{source.heading && <span>{source.filename}{source.page ? `, page ${source.page}` : ''}</span>}</header>
           {chunkParagraphs(withoutTitle(source)).slice(0, 4).map((text, j) => <p key={j}>{text}</p>)}
           {source.document_id && <button type="button" className="kb-link" onClick={() => onOpen(source)}>Open section</button>}</article>)}</section>}
+      {unanswered === null && <section><h3>Residents asked, no answer</h3><LineSkeletons label="Loading unanswered questions" /></section>}
       {unanswered?.length > 0 && <section aria-label="Unanswered questions"><h3>Residents asked, no answer</h3>
         <ul>{unanswered.map(row => <li key={row.question}><button type="button" disabled={busy || Boolean(reading)} onClick={() => ask(row.question)}><span>{row.question}</span>{row.times > 1 && <small>{row.times}×</small>}</button></li>)}</ul></section>}
       {!answer && unanswered?.length === 0 && <p className="kb-quiet">No unanswered questions</p>}

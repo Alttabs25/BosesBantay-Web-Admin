@@ -1,6 +1,7 @@
 """Knowledge base v2 routes for the Web Admin document service (kb_ tables). Called only after the role check."""
 import base64
 import binascii
+from concurrent.futures import ThreadPoolExecutor
 
 MAX_BYTES = 20 * 1024 * 1024
 ALLOWED = ('.pdf', '.txt')
@@ -12,10 +13,22 @@ class KbError(Exception):
         self.status, self.message = status, message
 
 
-READING = {}  # {'title', 'percent'} of the upload running now; one at a time, because uploads hold the service lock
+READING = {}  # {'title', 'stage', 'percent'} of the upload running now; one at a time, because uploads hold the service lock
 
 
-def handle(path, payload, database, models):
+def _together(database, connect, *jobs):
+    """Run independent database jobs side by side, each on its own connection; in turn when there is only one."""
+    if connect is None:
+        return [job(database) for job in jobs]
+
+    def run(job):
+        with connect() as own:
+            return job(own)
+    with ThreadPoolExecutor(max_workers=len(jobs)) as workers:
+        return list(workers.map(run, jobs))
+
+
+def handle(path, payload, database, models, connect=None):
     """Return (status, body). `database` must be able to write (server-side credentials)."""
     from ingestion import publish
     if path == '/kb/index':
@@ -29,41 +42,55 @@ def handle(path, payload, database, models):
         if not data or len(data) > MAX_BYTES:
             raise KbError(413, 'Upload a PDF or TXT file up to 20 MB.')
         title = (payload.get('title') or '').strip()[:180] or None
-        READING.update(title=title or filename, percent=0)
+        READING.update(title=title or filename, stage='parse', percent=0)
         try:
             return 200, publish.index_document(database, models, filename, data, title=title, doc_type=(payload.get('doc_type') or None),
-                                               progress=lambda stage, percent: READING.update(percent=percent))
+                                               progress=lambda stage, percent: READING.update(stage=stage, percent=percent))
         except ValueError as error:
             raise KbError(422, str(error))
         finally:
             READING.clear()
     if path == '/kb/documents':
-        # An upload that crashed (power cut, closed window) must not sit as "Processing" forever.
-        try:
-            from datetime import datetime, timedelta, timezone
-            stale = (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat()
-            database.table('kb_document_versions').update({'status': 'failed'}).eq('status', 'processing').lt('created_at', stale).execute()
-        except Exception:
-            pass  # cleaning up must never stop the list from loading
-        docs = database.table('kb_documents').select('id,title,doc_type,is_sample,status,current_version_id,updated_at').order('updated_at', desc=True).execute().data
-        versions = database.table('kb_document_versions').select('id,document_id,version_no,status,health_score,page_count,created_at,published_at,parse_report').order('version_no', desc=True).execute().data
+        # Taken before the query: a version must not look unread after its progress has already been cleared.
+        reading = dict(READING) or None
+
+        def close_stuck(db):
+            # An upload that crashed (power cut, closed window) must not sit as "Processing" forever.
+            try:
+                from datetime import datetime, timedelta, timezone
+                stale = (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat()
+                db.table('kb_document_versions').update({'status': 'failed'}).eq('status', 'processing').lt('created_at', stale).execute()
+            except Exception:
+                pass  # cleaning up must never stop the list from loading
+        _, docs, versions = _together(database, connect, close_stuck,
+            lambda db: db.table('kb_documents').select('id,title,doc_type,is_sample,status,current_version_id,updated_at').order('updated_at', desc=True).execute().data,
+            lambda db: db.table('kb_document_versions').select('id,document_id,version_no,status,health_score,page_count,created_at,published_at,parse_report').order('version_no', desc=True).execute().data)
         by_doc = {}
         for v in versions:
-            by_doc.setdefault(v['document_id'], []).append(v)
-        progress = _review_progress(database, [v['id'] for v in versions if v['status'] in ('ready', 'published')])
-        return 200, {'documents': [{**d, 'versions': [{**v, 'review': progress.get(v['id'])} for v in by_doc.get(d['id'], [])]} for d in docs], 'reading': dict(READING) or None}
+            # The list only shows the warnings; the rest of the report belongs to the review.
+            by_doc.setdefault(v['document_id'], []).append({**v, 'parse_report': {'warnings': (v.get('parse_report') or {}).get('warnings') or []}})
+        # The screen asks for the list first and the review counts after, so the names are not kept waiting.
+        progress = {} if payload.get('progress') is False else _review_progress(database, [v['id'] for v in versions if v['status'] in ('ready', 'published')], connect)
+        return 200, {'documents': [{**d, 'versions': [{**v, 'review': progress.get(v['id'])} for v in by_doc.get(d['id'], [])]} for d in docs], 'reading': reading}
+    if path == '/kb/progress':
+        ids = payload.get('version_ids')
+        if not isinstance(ids, list) or len(ids) > 200 or any(not isinstance(item, str) for item in ids):
+            raise KbError(400, 'Choose the versions.')
+        return 200, {'progress': _review_progress(database, ids, connect)}
     if path == '/kb/review':
         version_id = payload.get('version_id')
         if not isinstance(version_id, str):
             raise KbError(400, 'Choose a version.')
-        sections = database.table('kb_sections').select('id,ord,heading,content,context_header,summary,is_boilerplate,page_start').eq('version_id', version_id).order('ord').execute().data
-        cards = database.table('kb_cards').select('id,section_id,service_name,fee_amount,fee_note,office_hours,processing_time,requirements,steps,office,status').eq('version_id', version_id).execute().data
-        tagalog = database.table('kb_search_units').select('id,section_id,content,is_live,review_state').eq('version_id', version_id) \
-            .eq('kind', 'summary').eq('language', 'tl').execute().data
+        sections, cards, tagalog, asked, reports = _together(database, connect,
+            lambda db: db.table('kb_sections').select('id,ord,heading,content,context_header,summary,is_boilerplate,page_start').eq('version_id', version_id).order('ord').execute().data,
+            lambda db: db.table('kb_cards').select('id,section_id,service_name,fee_amount,fee_note,office_hours,processing_time,requirements,steps,office,status').eq('version_id', version_id).execute().data,
+            lambda db: db.table('kb_search_units').select('id,section_id,content,is_live,review_state').eq('version_id', version_id).eq('kind', 'summary').eq('language', 'tl').execute().data,
+            lambda db: db.table('kb_search_units').select('section_id,content').eq('version_id', version_id).eq('kind', 'question').order('id').execute().data,
+            lambda db: db.table('kb_document_versions').select('parse_report').eq('id', version_id).limit(1).execute().data)
         questions = {}
-        for row in database.table('kb_search_units').select('section_id,content').eq('version_id', version_id).eq('kind', 'question').order('id').execute().data:
+        for row in asked:
             questions.setdefault(row['section_id'], []).append(row['content'])
-        report = (database.table('kb_document_versions').select('parse_report').eq('id', version_id).limit(1).execute().data or [{}])[0].get('parse_report') or {}
+        report = (reports or [{}])[0].get('parse_report') or {}
         return 200, {'sections': sections, 'cards': cards, 'tagalog': tagalog, 'tagalog_warnings': report.get('tagalog') or {}, 'enrich_errors': report.get('enrich_errors') or {},
                      'facts': report.get('facts') or {}, 'uncovered': report.get('uncovered') or {}, 'questions': questions}
     if path == '/kb/file':
@@ -154,15 +181,16 @@ def handle(path, payload, database, models):
     raise KbError(404, 'Unknown knowledge base action.')
 
 
-def _review_progress(database, version_ids):
+def _review_progress(database, version_ids, connect=None):
     """{version id: {'total', 'done'}}: sections with something to approve, and how many have nothing left to approve."""
     from kb_preview import all_rows
     if not version_ids:
         return {}
     try:
-        cards = all_rows(lambda: database.table('kb_cards').select('id,version_id,section_id,status').in_('version_id', version_ids).order('id'))
-        wording = all_rows(lambda: database.table('kb_search_units').select('id,version_id,section_id,review_state').in_('version_id', version_ids)
-                           .eq('kind', 'summary').eq('language', 'tl').order('id'))
+        cards, wording = _together(database, connect,
+            lambda db: all_rows(lambda: db.table('kb_cards').select('id,version_id,section_id,status').in_('version_id', version_ids).order('id')),
+            lambda db: all_rows(lambda: db.table('kb_search_units').select('id,version_id,section_id,review_state').in_('version_id', version_ids)
+                                .eq('kind', 'summary').eq('language', 'tl').order('id')))
     except Exception:
         return {}  # progress is a convenience; the list must load without it
     waiting = {}

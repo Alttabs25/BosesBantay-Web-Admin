@@ -228,8 +228,25 @@ class KbAdminTests(unittest.TestCase):
         from ingestion import publish
         with mock.patch.object(publish, 'index_document', index), self.assertRaises(kb_admin.KbError):
             kb_admin.handle('/kb/index', {'filename': 'a.txt', 'data': base64.b64encode(b'x').decode(), 'title': 'Guide'}, db, None)
-        self.assertEqual(seen, [{'title': 'Guide', 'percent': 40}])
+        self.assertEqual(seen, [{'title': 'Guide', 'stage': 'enrich', 'percent': 40}])
         self.assertIsNone(kb_admin.handle('/kb/documents', {}, db, None)[1]['reading'])  # cleared even when the upload fails
+
+    def test_progress_can_be_asked_for_after_the_list(self):
+        from contextlib import contextmanager
+        rows = {'kb_documents': [{'id': 'd', 'title': 'T'}], 'kb_document_versions': [{'id': 'v', 'document_id': 'd', 'status': 'ready', 'parse_report': {'warnings': ['w'], 'facts': {'s': []}}}],
+                'kb_cards': [{'id': '1', 'version_id': 'v', 'section_id': 'a', 'status': 'draft'}]}
+        db, used = self._tables(rows, []), []
+
+        @contextmanager
+        def connect():
+            used.append(1)
+            yield db
+        version = kb_admin.handle('/kb/documents', {'progress': False}, db, None, connect=connect)[1]['documents'][0]['versions'][0]
+        self.assertEqual((version['review'], version['parse_report'], len(used)), (None, {'warnings': ['w']}, 3))  # three jobs, each on its own connection
+        self.assertEqual(kb_admin.handle('/kb/progress', {'version_ids': ['v']}, db, None, connect=connect)[1], {'progress': {'v': {'total': 1, 'done': 0}}})
+        for bad in (None, 'v', [1], ['v'] * 201):
+            with self.assertRaises(kb_admin.KbError):
+                kb_admin.handle('/kb/progress', {'version_ids': bad}, db, None)
 
 
 if __name__ == '__main__':

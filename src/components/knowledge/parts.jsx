@@ -14,11 +14,23 @@ export function Progress({ done, total, label }) {
   </span>
 }
 
-/** Progress of an upload: the real percentage when the document service reports it for this document. */
+// A new version can be typed in other capitals than the document it belongs to.
+export const sameName = (a, b) => a?.trim().toLowerCase() === b?.trim().toLowerCase()
+const STAGES = [['parse', 'Reading the file'], ['enrich', 'Understanding sections'], ['embed', 'Preparing search']]
+
+/** An upload's real stage as the document service reports it. Only the middle stage can be measured: sections done of all sections. */
 export function Reading({ title, percent }) {
-  const value = percent?.title === title && percent.percent > 0 ? percent.percent : null
-  return value === null ? <span className="kb-progress-track is-moving" role="progressbar" aria-label={`Reading ${title}`}><i /></span>
-    : <span className="kb-progress is-reading"><span className="kb-progress-track" role="progressbar" aria-label={`Reading ${title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value}><i style={{ width: `${value}%` }} /></span><span className="kb-progress-count">{value}%</span></span>
+  const mine = percent && sameName(percent.title, title) ? percent : null
+  // A document service not yet restarted reports only the number; 10 and up is the section work.
+  const stage = mine && (mine.stage || (mine.percent >= 90 ? 'embed' : mine.percent >= 10 ? 'enrich' : 'parse'))
+  const at = Math.max(0, STAGES.findIndex(([key]) => key === (stage === 'done' ? 'embed' : stage)))
+  const label = mine ? STAGES[at][1] : 'Sending the file'
+  // The service counts 10 to 70 across the sections.
+  const part = stage === 'enrich' ? Math.min(100, Math.max(0, Math.round((mine.percent - 10) / 0.6))) : null
+  return <span className="kb-reading" role="progressbar" aria-label={`${label}: ${title}`} {...(part === null ? {} : { 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': part })}>
+    <span className="kb-stages" aria-hidden="true">{STAGES.map(([key], i) => <i key={key} className={!mine || i > at ? '' : i < at || stage === 'done' ? 'is-done' : part === null ? 'is-moving' : 'is-now'}>{i === at && part !== null && <b style={{ width: `${part}%` }} />}</i>)}</span>
+    <span className={`kb-stage-label ${part === null ? '' : 'is-measured'}`}>{label}{part !== null && <span className="kb-progress-count">{part}%</span>}</span>
+  </span>
 }
 
 /** A small menu for the less common actions. `items`: [{ label, onSelect, danger }]. */

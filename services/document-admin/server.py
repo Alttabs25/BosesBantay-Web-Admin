@@ -13,6 +13,8 @@ from tempfile import TemporaryDirectory
 from pathlib import Path
 import sys
 import threading
+import queue
+from contextlib import contextmanager
 import time
 import re
 from urllib.request import urlopen
@@ -21,6 +23,26 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 logger = logging.getLogger('document-admin')
 LOCK = threading.Lock()
+
+
+class ConnectionPool:
+    """Database clients, one request at a time each. A client that failed is thrown away."""
+
+    def __init__(self, create):
+        self.create, self.idle = create, queue.LifoQueue()
+
+    @contextmanager
+    def use(self):
+        try: client = self.idle.get_nowait()
+        except queue.Empty: client = self.create()
+        yield client  # an exception leaves here, so that client is not reused
+        self.idle.put(client)
+
+    def warm(self, count=5):
+        for client in [self.create() for _ in range(count)]:
+            try: client.table('kb_documents').select('id').limit(1).execute()
+            except Exception: continue
+            self.idle.put(client)
 READ_ROLES = {'System Administrator', 'Barangay Secretary', 'Barangay Captain', 'Punong Barangay', 'Punong Barangay (Barangay Captain)'}
 PRESETS = {'precise': {'chunk_size': 900, 'chunk_overlap': 150}, 'balanced': {'chunk_size': 1500, 'chunk_overlap': 200}, 'context': {'chunk_size': 2400, 'chunk_overlap': 300}}
 WRITE_ROLES = {'System Administrator', 'Barangay Secretary'}
@@ -127,6 +149,9 @@ def serve(root, port):
     from citations import UNVERIFIED
     from service_controller import ServiceController
     controller = ServiceController()
+    # Opening a connection to the database costs far more than a query, so they are kept and reused.
+    connections = ConnectionPool(lambda: create_client(config.SUPABASE_URL, config.SUPABASE_SERVICE_ROLE_KEY))
+    threading.Thread(target=connections.warm, daemon=True).start()
     service_lock = threading.Lock()
     service_state = {'ingest_enabled': True, 'indexing': False}
     test_store = MemorySessionStore()
@@ -201,9 +226,9 @@ def serve(root, port):
                     raise RequestError(401, 'Sign in to use document administration.')
                 token = authorization[7:].strip()
                 try:
-                    auth_database = create_client(config.SUPABASE_URL, config.SUPABASE_SERVICE_ROLE_KEY)
-                    auth_user = auth_database.auth.get_user(token).user
-                    profile = auth_database.table('users').select('roles(role_name)').eq('id', auth_user.id).single().execute().data
+                    with connections.use() as auth_database:
+                        auth_user = auth_database.auth.get_user(token).user
+                        profile = auth_database.table('users').select('roles(role_name)').eq('id', auth_user.id).single().execute().data
                     request_role = ((profile or {}).get('roles') or {}).get('role_name')
                 except Exception:
                     raise RequestError(401, 'Your session is invalid or expired.')
@@ -212,7 +237,7 @@ def serve(root, port):
                 kb_approver_paths = {'/kb/card', '/kb/publish', '/kb/rollback', '/kb/archive', '/kb/restore', '/kb/tagalog', '/kb/tagalog-fill', '/kb/card-all'}
                 if service_route: allowed_roles = {'System Administrator'}
                 elif self.path in kb_approver_paths: allowed_roles = READ_ROLES - {'Barangay Secretary'}
-                elif self.path in {'/kb/documents', '/kb/review', '/kb/file', '/kb/try', '/kb/unanswered'}: allowed_roles = READ_ROLES
+                elif self.path in {'/kb/documents', '/kb/progress', '/kb/review', '/kb/file', '/kb/try', '/kb/unanswered'}: allowed_roles = READ_ROLES
                 else: allowed_roles = WRITE_ROLES if self.command != 'GET' else READ_ROLES
                 if request_role not in allowed_roles:
                     raise RequestError(403, 'Your officer role cannot perform this document operation.')
@@ -342,9 +367,9 @@ def serve(root, port):
                         indexing_lock = True
                     else:
                         indexing_lock = False
-                    database = create_client(config.SUPABASE_URL, config.SUPABASE_SERVICE_ROLE_KEY)
                     try:
-                        status, body = kb_admin.handle(self.path, payload, database, Client(host=config.OLLAMA_HOST, timeout=300))
+                        with connections.use() as database:
+                            status, body = kb_admin.handle(self.path, payload, database, Client(host=config.OLLAMA_HOST, timeout=300), connect=connections.use)
                     except kb_admin.KbError as error:
                         raise RequestError(error.status, error.message) from None
                     finally:
