@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Check } from 'lucide-react'
 import { useToast } from '../../context/ToastContext'
 import { documentRequest } from '../../lib/documentAdmin'
-import { nextWaiting, openableVersions, progressOf, reviewItems } from '../../lib/knowledgeReview'
+import { compareVersions, nextWaiting, openableVersions, progressOf, reviewItems } from '../../lib/knowledgeReview'
 import ConfirmDialog from '../ConfirmDialog'
 import SectionWork from './SectionWork'
 import { Menu, Progress, State, shortDate } from './parts'
@@ -22,20 +22,37 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState('')
   const [confirm, setConfirm] = useState(null)
+  const [onlyWaiting, setOnlyWaiting] = useState(false)
+  const [liveSections, setLiveSections] = useState(null)
   const heading = useRef(null)
   const moveFocus = useRef(null)
   const shown = version?.id
 
+  const wanted = useRef(shown) // the version on screen now, so a late reply about another one is ignored
+  useEffect(() => { wanted.current = shown }, [shown])
   const load = useCallback(async () => {
     if (!shown) return null
     setFailed('')
-    try { const result = await documentRequest('/kb/review', { version_id: shown }); setData({ ...result, for: shown }); return result }
-    catch (error) { setFailed(error.message); return null }
+    try {
+      const result = await documentRequest('/kb/review', { version_id: shown })
+      if (wanted.current === shown) setData({ ...result, for: shown })
+      return result
+    } catch (error) { if (wanted.current === shown) setFailed(error.message); return null }
   }, [shown])
   useEffect(() => { setData(null); setErrors({}); load() }, [load])
 
   const ready = data?.for === shown ? data : null
   const items = useMemo(() => ready ? reviewItems(ready, fresh) : [], [ready, fresh])
+  // A newer version is compared with the live one, so staff can go straight to what changed.
+  const compareWith = version && live && version.status === 'ready' ? live.id : null
+  useEffect(() => {
+    setLiveSections(null)
+    if (!compareWith) return
+    let current = true
+    documentRequest('/kb/review', { version_id: compareWith }).then(result => { if (current) setLiveSections(result.sections) }).catch(() => {}) // the review works without the comparison
+    return () => { current = false }
+  }, [compareWith])
+  const comparison = useMemo(() => ready && liveSections ? compareVersions(ready.sections, liveSections) : null, [ready, liveSections])
   const progress = progressOf(items)
   const current = items.find(item => item.id === sectionId) || items.find(item => item.state === 'todo') || items[0]
   const at = items.indexOf(current)
@@ -107,10 +124,19 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
     showToast(added.length ? `Tagalog written for ${plural(added.length, 'section')}` : 'No Tagalog could be written. Please try again later.', added.length ? 'success' : 'error')
   }
 
+  async function openOriginal() {
+    const tab = window.open('', '_blank') // opened now, because browsers block a window opened after waiting
+    if (tab) tab.opener = null
+    let url = ''
+    await attempt('file', async () => { url = (await documentRequest('/kb/file', { version_id: shown })).url })
+    if (url && tab) tab.location.replace(url)
+    else { tab?.close(); if (url) showToast('Please allow pop-ups to open the file.', 'error') }
+  }
   const missing = ready ? items.filter(item => !item.section.is_boilerplate && !item.tagalog).length : 0
   const unchecked = progress.total - progress.done
   const unsaved = items.filter(changed).length
   const menu = [
+    ...(version ? [{ label: 'Open original file', onSelect: openOriginal }] : []),
     ...(canAdd && !reading ? [{ label: 'Upload new version', onSelect: onUpload }] : []),
     ...(canApprove && missing > 0 && !busy ? [{ label: `Write missing Tagalog (${missing})`, onSelect: fill }] : []),
     ...(canApprove && !archived && !busy ? [{ label: 'Archive', danger: true, onSelect: () => setConfirm({ title: 'Archive this document?', message: live ? 'The bot stops using it. You can restore it later.' : 'You can restore it later.', label: 'Archive', danger: true, run: async () => { if (await act('archive', '/kb/archive', { document_id: doc.id }, 'Archived')) onBack() } }) }] : []),
@@ -119,6 +145,7 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
     title: version.status === 'superseded' ? `Make version ${version.version_no} live?` : 'Publish to residents?', danger: false, label: version.status === 'superseded' ? 'Make live' : 'Publish',
     message: [live ? `It replaces version ${live.version_no}.` : 'The bot starts using this document.', unchecked ? `${plural(unchecked, 'section')} not checked yet.` : '', unsaved ? `Unsaved changes in ${plural(unsaved, 'section')} are not included.` : ''].filter(Boolean).join(' '),
     run: () => act('publish', '/kb/publish', { version_id: shown }, 'Live') })
+  const listed = onlyWaiting ? items.filter(item => item.state === 'todo' || item === current) : items
   const [stateKey, stateLabel] = archived ? ['archived', 'Archived'] : VERSION_STATE[version?.status] || ['failed', 'Could not be read']
 
   return <div className="kb-review">
@@ -143,13 +170,15 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
         <nav className="kb-outline" aria-label="Sections">
           {progress.total > 0 && <Progress {...progress} label="Sections checked" />}
           {canApprove && clean.length > 1 && <button type="button" className="kb-link" disabled={Boolean(busy)} onClick={() => setConfirm({ title: `Approve ${clean.length} sections?`, message: 'These have nothing flagged. Flagged sections stay for you to read.', label: 'Approve', danger: false, run: approveClean })}>{busy === 'several' ? 'Approving…' : `Approve ${clean.length} with nothing flagged`}</button>}
-          <ol>{items.map(item => <li key={item.id}><button type="button" className={`is-${item.state} ${item.flagged ? 'is-flagged' : ''}`} aria-current={item === current ? 'step' : undefined} onClick={() => open(item.id)}>
-            <i aria-hidden="true">{item.state === 'done' && <Check size={12} strokeWidth={3} />}</i><span>{item.section.heading || 'Untitled section'}</span>
+          {unchecked > 0 && progress.done > 0 && <label className="kb-check"><input type="checkbox" checked={onlyWaiting} onChange={event => setOnlyWaiting(event.target.checked)} />Only what is left ({unchecked})</label>}
+          <ol>{listed.map(item => <li key={item.id}><button type="button" className={`is-${item.state} ${item.flagged ? 'is-flagged' : ''}`} aria-current={item === current ? 'step' : undefined} onClick={() => open(item.id)}>
+            <i aria-hidden="true">{item.state === 'done' && <Check size={12} strokeWidth={3} />}</i><span>{item.section.heading || 'Untitled section'}{comparison?.changes[item.id] && <em>{comparison.changes[item.id].kind === 'new' ? 'New' : 'Changed'}</em>}</span>
             <span className="kb-hidden">{item.state === 'done' ? ', checked' : item.state === 'todo' ? (item.flagged ? ', needs a closer look' : ', not checked') : ''}</span></button></li>)}</ol>
+          {comparison?.removed.length > 0 && <details className="kb-removed"><summary>Removed ({comparison.removed.length})</summary><ul>{comparison.removed.map((name, i) => <li key={i}>{name}</li>)}</ul></details>}
           <select className="kb-outline-select" aria-label="Section" value={current.id} onChange={event => open(event.target.value)}>{items.map(item => <option key={item.id} value={item.id}>{item.state === 'done' ? '✓ ' : item.flagged ? '! ' : item.state === 'todo' ? '• ' : ''}{item.section.heading || 'Untitled section'}</option>)}</select>
         </nav>
         <div className="kb-stage">
-          <SectionWork key={current.id} item={current} data={ready} canApprove={canApprove && !archived} edits={edits} onEdit={edit} onUse={use} onSkip={skip} busy={Boolean(busy)} errors={errors} headingRef={heading} />
+          <SectionWork key={`${current.id}:${comparison ? 'compared' : ''}`} change={comparison?.changes[current.id]} onAsk={!archived && (canAdd || version.status === 'published') ? text => onTry(version, text) : null} item={current} data={ready} canApprove={canApprove && !archived} edits={edits} onEdit={edit} onUse={use} onSkip={skip} busy={Boolean(busy)} errors={errors} headingRef={heading} />
           <footer className="kb-stage-bar">
             <button type="button" className="kb-button" disabled={at <= 0} onClick={() => open(items[at - 1].id)}>Previous</button>
             <button type="button" className="kb-button" disabled={at >= items.length - 1} onClick={() => open(items[at + 1].id)}>Next</button>

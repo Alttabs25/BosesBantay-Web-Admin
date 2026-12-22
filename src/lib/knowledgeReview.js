@@ -97,3 +97,54 @@ export function sameTitle(docs, title) {
   const wanted = title.trim().toLowerCase()
   return wanted ? (docs || []).find(doc => doc.title.trim().toLowerCase() === wanted) || null : null
 }
+
+const sameWords = text => String(text || '').replace(/\s+/g, ' ').trim()
+
+/** How each section of a new version relates to the live one: { changes: { id: { kind: 'new' | 'changed', before } }, removed: [headings] }. */
+export function compareVersions(sections, liveSections) {
+  const left = [...liveSections]
+  const take = test => { const at = left.findIndex(test); return at < 0 ? null : left.splice(at, 1)[0] }
+  const changes = {}
+  // Unchanged text first, so a repeated heading is never matched to the wrong section.
+  const open = sections.filter(section => !take(old => sameWords(old.content) === sameWords(section.content)))
+  for (const section of open) {
+    const old = take(row => sameWords(row.heading).toLowerCase() === sameWords(section.heading).toLowerCase())
+    changes[section.id] = old ? { kind: 'changed', before: old.content } : { kind: 'new' }
+  }
+  return { changes, removed: left.filter(section => !section.is_boilerplate).map(section => section.heading || 'Untitled section') }
+}
+
+/** Word-by-word difference as [{ text, kind: '' | 'added' | 'removed' }]. */
+export function diffWords(before, after) {
+  const a = sameWords(before).split(' ').filter(Boolean), b = sameWords(after).split(' ').filter(Boolean)
+  let start = 0, endA = a.length, endB = b.length
+  while (start < endA && start < endB && a[start] === b[start]) start++
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA--; endB-- }
+  const parts = []
+  const add = (word, kind) => { const last = parts.at(-1); if (last?.kind === kind) last.text += ` ${word}`; else parts.push({ text: word, kind }) }
+  a.slice(0, start).forEach(word => add(word, ''))
+  const x = a.slice(start, endA), y = b.slice(start, endB)
+  if (x.length * y.length > 4e6) { x.forEach(word => add(word, 'removed')); y.forEach(word => add(word, 'added')) }
+  else {
+    const width = y.length + 1, best = new Uint16Array((x.length + 1) * width)
+    for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) best[i * width + j] = x[i] === y[j] ? best[(i + 1) * width + j + 1] + 1 : Math.max(best[(i + 1) * width + j], best[i * width + j + 1])
+    let i = 0, j = 0
+    while (i < x.length || j < y.length) {
+      if (i < x.length && j < y.length && x[i] === y[j]) { add(x[i++], ''); j++ }
+      else if (i < x.length && (j >= y.length || best[(i + 1) * width + j] >= best[i * width + j + 1])) add(x[i++], 'removed')
+      else add(y[j++], 'added')
+    }
+  }
+  a.slice(endA).forEach(word => add(word, ''))
+  return parts
+}
+
+/** A few questions to start with, from different sections as far as possible. */
+export function sampleQuestions(data, count = 4) {
+  const lists = (data?.sections || []).map(section => data.questions?.[section.id] || []).filter(list => list.length)
+  const step = Math.max(1, Math.floor(lists.length / count))
+  const spread = lists.filter((_, i) => i % step === 0).map((list, i) => list[i % list.length])
+  // A short document has few sections, so the rest come from their other questions.
+  const rest = [0, 1, 2].flatMap(at => lists.map(list => list[at]).filter(Boolean))
+  return [...new Set([...spread, ...rest])].slice(0, count)
+}

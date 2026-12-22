@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { cardFields, joinWrapped, markText } from '../../lib/knowledgeReview'
+import { cardFields, diffWords, joinWrapped, markText } from '../../lib/knowledgeReview'
 import { GrowingText } from './parts'
 
 const ROWS = [['fee', 'Fee'], ['office_hours', 'Hours'], ['processing_time', 'Processing time'], ['office', 'Office'], ['requirements', 'Requirements'], ['steps', 'Steps']]
@@ -48,11 +48,15 @@ function Wording({ unit, canApprove, text, onText, waits, flags, onUse, onSkip, 
   </section>
 }
 
-export default function SectionWork({ item, data, canApprove, edits, onEdit, onUse, onSkip, busy, errors, headingRef }) {
+export default function SectionWork({ item, data, canApprove, edits, onEdit, onUse, onSkip, busy, errors, headingRef, change, onAsk }) {
   const { section, cards, tagalog } = item
   const facts = data.facts?.[section.id]
   const parts = useMemo(() => markText(joinWrapped(section.content), facts, item.missed), [section.content, facts, item.missed])
   const wordingFlags = data.tagalog_warnings?.[section.id] || []
+  const [showChanges, setShowChanges] = useState(change?.kind === 'changed')
+  const comparing = showChanges && change?.kind === 'changed'
+  const difference = useMemo(() => comparing ? diffWords(change.before, section.content) : [], [comparing, change, section.content])
+  const questions = [...new Set(data.questions?.[section.id] || [])]
   const failure = data.enrich_errors?.[section.id]
   return <article className="kb-work">
     <div className="kb-work-main">
@@ -63,12 +67,16 @@ export default function SectionWork({ item, data, canApprove, edits, onEdit, onU
         onEdit={value => onEdit(card.id, value)} onUse={() => onUse('card', card)} onSkip={() => onSkip('card', card)} />)}
       {tagalog && <Wording unit={tagalog} canApprove={canApprove} busy={busy} waits={item.tagalogWaits} flags={wordingFlags} error={errors[tagalog.id]}
         text={edits[tagalog.id] ?? tagalog.content} onText={value => onEdit(tagalog.id, value)} onUse={() => onUse('tagalog', tagalog)} onSkip={() => onSkip('tagalog', tagalog)} />}
+      {onAsk && questions.length > 0 && <section className="kb-answer" aria-label="Try asking"><header><h4>Try asking</h4></header>
+        <div className="kb-next">{questions.slice(0, 3).map(text => <button type="button" key={text} onClick={() => onAsk(text)}>{text}</button>)}</div></section>}
       {item.state === 'none' && !failure && <p className="kb-nothing">Nothing to approve</p>}
     </div>
     <div className="kb-source">
       <header><h4>Document{section.page_start ? `, page ${section.page_start}` : ''}</h4>
-        {(facts?.length > 0 || item.missed.length > 0) && <div className="kb-key">{facts?.length > 0 && <mark className="is-fact">Found</mark>}{item.missed.length > 0 && <mark className="is-missed">Missed</mark>}</div>}</header>
-      <p>{parts.map((part, i) => part.kind ? <mark key={i} className={`is-${part.kind}`}>{part.text}</mark> : part.text)}</p>
+        {change?.kind === 'changed' && <button type="button" className="kb-link" aria-pressed={comparing} onClick={() => setShowChanges(!showChanges)}>{comparing ? 'Hide changes' : 'Show changes'}</button>}
+        {!comparing && (facts?.length > 0 || item.missed.length > 0) && <div className="kb-key">{facts?.length > 0 && <mark className="is-fact">Found</mark>}{item.missed.length > 0 && <mark className="is-missed">Missed</mark>}</div>}</header>
+      {comparing ? <p>{difference.map((part, i) => <span key={i}>{part.kind === 'removed' ? <del>{part.text}</del> : part.kind === 'added' ? <ins>{part.text}</ins> : part.text}{' '}</span>)}</p>
+        : <p>{parts.map((part, i) => part.kind ? <mark key={i} className={`is-${part.kind}`}>{part.text}</mark> : part.text)}</p>}
     </div>
   </article>
 }

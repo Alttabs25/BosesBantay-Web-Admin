@@ -1,22 +1,22 @@
 import { useRef, useState } from 'react'
 import { documentState } from '../../lib/knowledgeReview'
-import { Progress, State, shortDate } from './parts'
+import { Progress, Reading, State, shortDate } from './parts'
 
-function Row({ doc, state, onOpen }) {
+function Row({ doc, state, percent, onOpen }) {
   const { version } = state
   const review = state.state === 'processing' ? null : version?.review
   const unfinished = review && review.done < review.total
   const openable = state.state !== 'processing' || state.live
   return <li><button type="button" className="kb-doc" disabled={!openable} onClick={() => onOpen(doc)}>
     <span className="kb-doc-name">{doc.title}{doc.is_sample && <small>Sample</small>}</span>
-    <span className="kb-doc-progress">{state.state === 'processing' ? <span className="kb-progress-track is-moving" role="progressbar" aria-label={`Reading ${doc.title}`}><i /></span>
-      : unfinished && <Progress {...review} label={`Sections checked in ${doc.title}`} />}</span>
+    <span className="kb-doc-progress">{state.state === 'processing' ? <Reading title={doc.title} percent={percent} />
+      : unfinished && (state.group === 'review' ? <Progress {...review} label={`Sections checked in ${doc.title}`} /> : state.group === 'live' && <span className="kb-left">{review.total - review.done} to check</span>)}</span>
     <span className="kb-doc-date">{shortDate(version?.published_at || version?.created_at)}</span>
     <State state={state.state}>{state.label}</State>
   </button></li>
 }
 
-export default function Library({ docs, reading, canAdd, onOpen, onFile }) {
+export default function Library({ docs, reading, percent, canAdd, onOpen, onFile }) {
   const [query, setQuery] = useState('')
   const [over, setOver] = useState(false)
   const picker = useRef(null)
@@ -34,7 +34,7 @@ export default function Library({ docs, reading, canAdd, onOpen, onFile }) {
     onDragLeave: () => { if (over && --depth.current <= 0) { depth.current = 0; setOver(false) } },
     onDrop: event => { event.preventDefault(); depth.current = 0; setOver(false); onFile([...event.dataTransfer.files]) },
   } : {}
-  const list = items => <ul className="kb-docs">{items.map(row => <Row key={row.doc.id} {...row} onOpen={onOpen} />)}</ul>
+  const list = items => <ul className="kb-docs">{items.map(row => <Row key={row.doc.id} {...row} percent={percent} onOpen={onOpen} />)}</ul>
   return <div className={`kb-library ${over ? 'is-over' : ''}`} {...drag}>
     <div className="kb-library-bar">
       {docs.length > 0 && <input type="search" className="kb-search" value={query} placeholder="Search documents" aria-label="Search documents" onChange={event => setQuery(event.target.value)} />}
@@ -42,7 +42,7 @@ export default function Library({ docs, reading, canAdd, onOpen, onFile }) {
         <button type="button" className="kb-button is-primary" disabled={Boolean(reading)} onClick={() => picker.current.click()}>Add document</button></>}
     </div>
     {(review.length > 0 || pending) && <section><h2>To review</h2>
-      {pending && <ul className="kb-docs"><li><div className="kb-doc is-pending"><span className="kb-doc-name">{reading}</span><span className="kb-doc-progress"><span className="kb-progress-track is-moving" role="progressbar" aria-label={`Reading ${reading}`}><i /></span></span><span className="kb-doc-date" /><State state="processing">Reading</State></div></li></ul>}
+      {pending && <ul className="kb-docs"><li><div className="kb-doc is-pending"><span className="kb-doc-name">{reading}</span><span className="kb-doc-progress"><Reading title={reading} percent={percent} /></span><span className="kb-doc-date" /><State state="processing">Reading</State></div></li></ul>}
       {list(review)}</section>}
     {live.length > 0 && <section><h2>Live</h2>{list(live)}</section>}
     {archived.length > 0 && <details className="kb-archived" open={wanted ? true : undefined}><summary>Archived <span>{archived.length}</span></summary>{list(archived)}</details>}

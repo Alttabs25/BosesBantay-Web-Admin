@@ -21,18 +21,20 @@ export default function KnowledgeBase() {
   const trying = ['try', 'chat', 'configuration'].includes(params.get('view'))
   const [tried, setTried] = useState(trying)
   const [docs, setDocs] = useState(null)
+  const [percent, setPercent] = useState(null) // { title, percent } of the upload the document service is reading, whoever started it
   const [error, setError] = useState('')
   const [reading, setReading] = useState('') // the name of the document being uploaded, if any
   const [adding, setAdding] = useState(null)
   const [edits, setEdits] = useState({}) // unsaved corrections, kept while moving between sections, documents and the bot
 
-  const load = useCallback(() => documentRequest('/kb/documents', {}).then(result => { setDocs(result.documents); setError('') }).catch(failure => setError(failure.message)), [])
+  const load = useCallback(() => documentRequest('/kb/documents', {}).then(result => { setDocs(result.documents); setPercent(result.reading || null); setError('') }).catch(failure => setError(failure.message)), [])
   useEffect(() => { load() }, [load])
   useEffect(() => { if (trying) setTried(true) }, [trying])
   const processing = Boolean(reading) || docs?.some(doc => documentState(doc).state === 'processing')
-  useEffect(() => { if (!processing) return; const timer = setInterval(load, 10000); return () => clearInterval(timer) }, [processing, load])
+  useEffect(() => { if (!processing) return; const timer = setInterval(load, 5000); return () => clearInterval(timer) }, [processing, load])
   const unsaved = Object.keys(edits).length > 0
   useEffect(() => { if (!unsaved && !reading) return; const warn = event => event.preventDefault(); window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn) }, [unsaved, reading])
+  const [asked, setAsked] = useState(null) // a question sent to Try the bot from a document
 
   const go = useCallback((next, replace = false) => setParams(Object.fromEntries(Object.entries(next).filter(([, value]) => value)), { replace }), [setParams])
   const docId = params.get('doc')
@@ -57,10 +59,13 @@ export default function KnowledgeBase() {
     setAdding(null)
     if (reading) return
     setReading(title)
-    if (docId) go({})
-    try { await documentRequest('/kb/index', { ...await filePayload(file), title }); showToast(`${title} is ready to review`) }
-    catch (failure) { showToast(failure.message, 'error') }
-    finally { setReading(''); await load() }
+    if (docId || trying) go({})
+    let problem = ''
+    try { await documentRequest('/kb/index', { ...await filePayload(file), title }) }
+    catch (failure) { problem = failure.message }
+    await load()
+    setReading('')
+    showToast(problem || `${title} is ready to review`, problem ? 'error' : 'success')
   }
   const back = () => { go({}); load() }
 
@@ -72,9 +77,9 @@ export default function KnowledgeBase() {
     {error && docs && <p className="kb-problem" role="alert">{error} <button type="button" className="kb-link" onClick={load}>Try again</button></p>}
     {!trying && (!docs ? (error ? <div className="kb-empty" role="alert"><strong>{error}</strong><button type="button" className="kb-button" onClick={load}>Try again</button></div> : <div className="kb-loading" role="status" aria-label="Loading"><i /><i /><i /></div>)
       : doc ? <DocumentReview key={doc.id} doc={doc} versionId={params.get('v')} sectionId={params.get('s')} canApprove={canApprove} canAdd={canAdd} reading={reading} edits={edits} setEdits={setEdits}
-        onGo={goInDocument} onBack={back} onChanged={load} onUpload={() => pickFor(doc)} onTry={version => go({ view: 'try', version: version.status === 'published' ? null : version.id })} />
-      : <Library docs={docs} reading={reading} canAdd={canAdd} onOpen={item => go({ doc: item.id })} onFile={choose} />)}
-    {tried && <div hidden={!trying}><TryBot active={trying} scope={trying ? scope : lastScope.current} drafts={drafts} canChat={canAdd} reading={reading}
+        onGo={goInDocument} onBack={back} onChanged={load} onUpload={() => pickFor(doc)} onTry={(version, question) => { if (question) setAsked({ text: question }); go({ view: 'try', version: version.status === 'published' ? null : version.id }) }} />
+      : <Library docs={docs} reading={reading} percent={percent} canAdd={canAdd} onOpen={item => go({ doc: item.id })} onFile={choose} />)}
+    {tried && <div hidden={!trying}><TryBot active={trying} scope={trying ? scope : lastScope.current} docs={docs} drafts={drafts} canChat={canAdd} reading={reading} asked={asked} onAsked={() => setAsked(null)} onAdd={() => pickFor(null)}
       onScope={version => go({ view: 'try', version }, true)} onOpen={source => go({ doc: source.document_id, v: source.version_id, s: source.section_id })} /></div>}
     {adding && <AddDocument {...adding} docs={docs} onAdd={add} onClose={() => setAdding(null)} />}
   </div>

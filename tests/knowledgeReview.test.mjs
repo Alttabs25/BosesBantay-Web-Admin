@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { documentState, joinWrapped, markText, nextWaiting, progressOf, reviewItems, sameTitle, titleFromFile } from '../src/lib/knowledgeReview.js'
+import { compareVersions, diffWords, sampleQuestions, documentState, joinWrapped, markText, nextWaiting, progressOf, reviewItems, sameTitle, titleFromFile } from '../src/lib/knowledgeReview.js'
 
 const v = (version_no, status) => ({ id: `v${version_no}`, version_no, status })
 const doc = (versions, status = 'published') => ({ id: 'd', title: 'Guide', status, versions })
@@ -51,4 +51,28 @@ test('lines cut by the page are joined, while lists and sentences stay apart', (
   assert.equal(joinWrapped(`${long}\nutility bill\nFee: PHP 50`), `${long} utility bill\nFee: PHP 50`)
   assert.equal(joinWrapped(`${long}.\nNext`), `${long}.\nNext`)
   assert.equal(joinWrapped(`${long}\n- item\n\nEnd`), `${long}\n- item\n\nEnd`)
+})
+
+test('a new version is compared with the live one', () => {
+  const s = (id, heading, content, is_boilerplate = false) => ({ id, heading, content, is_boilerplate })
+  const result = compareVersions([s('1', 'Fees', 'PHP 75'), s('2', 'Hours', '8 to\n5'), s('3', 'Pets', 'Register')], [s('a', 'Hours', '8 to 5'), s('b', 'FEES', 'PHP 50'), s('c', 'Tents', 'Rent'), s('d', 'Footer', 'x', true)])
+  assert.deepEqual(result, { changes: { 1: { kind: 'changed', before: 'PHP 50' }, 3: { kind: 'new' } }, removed: ['Tents'] })
+})
+
+test('word differences rebuild both texts', () => {
+  const before = 'The fee is PHP 50 for residents only', after = 'The fee is PHP 75 for all residents'
+  const parts = diffWords(before, after)
+  const side = kind => parts.filter(p => p.kind !== kind).map(p => p.text).join(' ')
+  assert.deepEqual([side('added'), side('removed')], [before, after])
+  assert.deepEqual(parts.slice(0, 3), [{ text: 'The fee is PHP', kind: '' }, { text: '50', kind: 'removed' }, { text: '75', kind: 'added' }])
+  assert.deepEqual(diffWords('a b', 'a b'), [{ text: 'a b', kind: '' }])
+  assert.deepEqual(diffWords('', 'new'), [{ text: 'new', kind: 'added' }])
+})
+
+test('ready-made questions come from different sections', () => {
+  const sections = Array.from({ length: 8 }, (_, i) => ({ id: i }))
+  const picked = sampleQuestions({ sections, questions: Object.fromEntries(sections.map(({ id }) => [id, [`q${id}`]])) })
+  assert.deepEqual(picked, ['q0', 'q2', 'q4', 'q6'])
+  assert.deepEqual(sampleQuestions(null), [])
+  assert.deepEqual(sampleQuestions({ sections: [{ id: 1 }], questions: { 1: ['a', 'b', 'c'] } }), ['a', 'b', 'c'])
 })

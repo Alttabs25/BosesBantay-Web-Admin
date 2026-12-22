@@ -203,6 +203,34 @@ class KbAdminTests(unittest.TestCase):
         self.assertEqual(kb_admin.handle('/kb/restore', {'document_id': 'd'}, db, None)[1]['status'], 'draft')
         self.assertEqual(updates, [('kb_documents', {'status': 'draft'})])
 
+    def test_review_includes_example_questions_and_the_original_file_can_be_opened(self):
+        from types import SimpleNamespace as NS
+        db = self._tables({'kb_search_units': [{'section_id': 's', 'content': 'Magkano?'}, {'section_id': 's', 'content': 'How much?'}], 'kb_document_versions': [{'storage_path': 'd/1/x.pdf'}]}, [])
+        self.assertEqual(kb_admin.handle('/kb/review', {'version_id': 'v'}, db, None)[1]['questions'], {'s': ['Magkano?', 'How much?']})
+        asked = []
+        db.storage = NS(from_=lambda bucket: NS(create_signed_url=lambda path, seconds: asked.append((bucket, path, seconds)) or {'signedURL': 'https://file'}))
+        self.assertEqual(kb_admin.handle('/kb/file', {'version_id': 'v'}, db, None)[1], {'url': 'https://file'})
+        self.assertEqual(asked, [('kb-originals', 'd/1/x.pdf', 300)])
+        db.storage = NS(from_=lambda bucket: None)
+        with self.assertRaises(kb_admin.KbError) as ctx:
+            kb_admin.handle('/kb/file', {'version_id': 'v'}, db, None)
+        self.assertEqual(ctx.exception.status, 404)
+
+    def test_the_list_reports_the_upload_being_read(self):
+        import base64
+        from unittest import mock
+        db, seen = self._tables({}, []), []
+
+        def index(*args, progress=None, **kwargs):
+            progress('enrich', 40)
+            seen.append(kb_admin.handle('/kb/documents', {}, db, None)[1]['reading'])
+            raise ValueError('stop')
+        from ingestion import publish
+        with mock.patch.object(publish, 'index_document', index), self.assertRaises(kb_admin.KbError):
+            kb_admin.handle('/kb/index', {'filename': 'a.txt', 'data': base64.b64encode(b'x').decode(), 'title': 'Guide'}, db, None)
+        self.assertEqual(seen, [{'title': 'Guide', 'percent': 40}])
+        self.assertIsNone(kb_admin.handle('/kb/documents', {}, db, None)[1]['reading'])  # cleared even when the upload fails
+
 
 if __name__ == '__main__':
     unittest.main()

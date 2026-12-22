@@ -12,6 +12,9 @@ class KbError(Exception):
         self.status, self.message = status, message
 
 
+READING = {}  # {'title', 'percent'} of the upload running now; one at a time, because uploads hold the service lock
+
+
 def handle(path, payload, database, models):
     """Return (status, body). `database` must be able to write (server-side credentials)."""
     from ingestion import publish
@@ -26,10 +29,14 @@ def handle(path, payload, database, models):
         if not data or len(data) > MAX_BYTES:
             raise KbError(413, 'Upload a PDF or TXT file up to 20 MB.')
         title = (payload.get('title') or '').strip()[:180] or None
+        READING.update(title=title or filename, percent=0)
         try:
-            return 200, publish.index_document(database, models, filename, data, title=title, doc_type=(payload.get('doc_type') or None))
+            return 200, publish.index_document(database, models, filename, data, title=title, doc_type=(payload.get('doc_type') or None),
+                                               progress=lambda stage, percent: READING.update(percent=percent))
         except ValueError as error:
             raise KbError(422, str(error))
+        finally:
+            READING.clear()
     if path == '/kb/documents':
         # An upload that crashed (power cut, closed window) must not sit as "Processing" forever.
         try:
@@ -44,7 +51,7 @@ def handle(path, payload, database, models):
         for v in versions:
             by_doc.setdefault(v['document_id'], []).append(v)
         progress = _review_progress(database, [v['id'] for v in versions if v['status'] in ('ready', 'published')])
-        return 200, {'documents': [{**d, 'versions': [{**v, 'review': progress.get(v['id'])} for v in by_doc.get(d['id'], [])]} for d in docs]}
+        return 200, {'documents': [{**d, 'versions': [{**v, 'review': progress.get(v['id'])} for v in by_doc.get(d['id'], [])]} for d in docs], 'reading': dict(READING) or None}
     if path == '/kb/review':
         version_id = payload.get('version_id')
         if not isinstance(version_id, str):
@@ -53,9 +60,22 @@ def handle(path, payload, database, models):
         cards = database.table('kb_cards').select('id,section_id,service_name,fee_amount,fee_note,office_hours,processing_time,requirements,steps,office,status').eq('version_id', version_id).execute().data
         tagalog = database.table('kb_search_units').select('id,section_id,content,is_live,review_state').eq('version_id', version_id) \
             .eq('kind', 'summary').eq('language', 'tl').execute().data
+        questions = {}
+        for row in database.table('kb_search_units').select('section_id,content').eq('version_id', version_id).eq('kind', 'question').order('id').execute().data:
+            questions.setdefault(row['section_id'], []).append(row['content'])
         report = (database.table('kb_document_versions').select('parse_report').eq('id', version_id).limit(1).execute().data or [{}])[0].get('parse_report') or {}
         return 200, {'sections': sections, 'cards': cards, 'tagalog': tagalog, 'tagalog_warnings': report.get('tagalog') or {}, 'enrich_errors': report.get('enrich_errors') or {},
-                     'facts': report.get('facts') or {}, 'uncovered': report.get('uncovered') or {}}
+                     'facts': report.get('facts') or {}, 'uncovered': report.get('uncovered') or {}, 'questions': questions}
+    if path == '/kb/file':
+        # A short-lived link to the file exactly as it was uploaded.
+        if not isinstance(payload.get('version_id'), str):
+            raise KbError(400, 'Choose a version.')
+        rows = database.table('kb_document_versions').select('storage_path').eq('id', payload['version_id']).limit(1).execute().data
+        try:
+            signed = database.storage.from_('kb-originals').create_signed_url(rows[0]['storage_path'], 300)
+            return 200, {'url': signed.get('signedURL') or signed['signedUrl']}
+        except Exception:
+            raise KbError(404, 'The original file is not available.') from None
     if path == '/kb/card':
         card_id, approve = payload.get('card_id'), payload.get('approve')
         if not isinstance(card_id, str) or not isinstance(approve, bool):

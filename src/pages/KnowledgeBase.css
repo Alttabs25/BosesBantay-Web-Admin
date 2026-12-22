@@ -38,6 +38,9 @@
 .kb-progress-count { font-size:14px; color:var(--soft); font-variant-numeric:tabular-nums; white-space:nowrap; }
 @keyframes kb-move { from { transform:translateX(-100%); } to { transform:translateX(290%); } }
 
+.kb-progress.is-reading i { background:var(--blue); }
+.kb-left { font-size:14px; color:var(--amber); }
+
 .kb-problem { padding:10px 12px; border-radius:8px; background:#fdeeec; color:#8f1d16; font-size:14px; }
 .kb-answer .kb-problem { scroll-margin-bottom:88px; }
 .kb-look { padding:8px 12px; border-radius:8px; background:var(--amber-tint); color:#6e4100; font-size:14px; }
@@ -61,7 +64,7 @@
 .kb-library h2 { margin-bottom:4px; }
 .kb-archived summary { cursor:pointer; padding:4px 0; } .kb-archived summary span { font-weight:400; }
 .kb-docs li + li, .kb-docs + .kb-docs { border-top:1px solid var(--line); }
-.kb-doc { display:grid; grid-template-columns:minmax(0,1fr) 180px 104px 136px; gap:24px; align-items:center; width:calc(100% + 24px); margin:0 -12px; padding:16px 12px; border:0; border-radius:8px; background:none; text-align:left; box-sizing:border-box; }
+.kb-doc { display:grid; grid-template-columns:minmax(0,1fr) 200px 104px 136px; gap:24px; align-items:center; width:calc(100% + 24px); margin:0 -12px; padding:16px 12px; border:0; border-radius:8px; background:none; text-align:left; box-sizing:border-box; }
 button.kb-doc:hover:not(:disabled) { background:var(--wash); }
 .kb-doc-name { font-size:16px; font-weight:600; overflow-wrap:anywhere; } .kb-doc-name small { margin-left:8px; font-size:13px; font-weight:400; color:var(--soft); }
 .kb-doc-date { font-size:14px; color:var(--soft); }
@@ -81,8 +84,8 @@ button.kb-doc:hover:not(:disabled) { background:var(--wash); }
 .kb-menu-list button { display:block; width:100%; padding:10px 12px; border:0; border-radius:6px; background:none; text-align:left; } .kb-menu-list button:is(:hover,:focus-visible) { background:var(--wash); }
 .kb-menu-list .is-danger { color:var(--red); } .kb-menu-list button + .is-danger { margin-top:6px; box-shadow:0 -4px 0 -3px var(--line); }
 .kb-review-body { display:grid; grid-template-columns:264px minmax(0,1fr); gap:32px; align-items:start; }
-.kb-outline { position:sticky; top:0; display:grid; gap:8px; max-height:calc(100vh - 150px); grid-template-rows:auto auto minmax(0,1fr); }
-.kb-outline ol { overflow-y:auto; margin:0 -8px; padding:2px 8px; }
+.kb-outline { position:sticky; top:0; display:grid; gap:8px; max-height:calc(100vh - 150px); display:flex; flex-direction:column; }
+.kb-outline ol { flex:0 1 auto; min-height:120px; overflow-y:auto; margin:0 -8px; padding:2px 8px; }
 .kb-outline ol button { display:flex; gap:10px; width:100%; padding:8px; border:0; border-radius:8px; background:none; text-align:left; font-size:14px; line-height:1.4; }
 .kb-outline ol button:hover { background:var(--wash); } .kb-outline [aria-current] { background:var(--tint) !important; font-weight:600 !important; }
 .kb-outline ol span { min-width:0; overflow-wrap:anywhere; }
@@ -90,6 +93,10 @@ button.kb-doc:hover:not(:disabled) { background:var(--wash); }
 .kb-outline .is-todo i { border:2px solid #8fa3b4; } .kb-outline .is-done i { background:#2c9c5c; color:#fff; } .kb-outline .is-flagged i { border:2px solid #e39a1f; background:var(--amber-tint); }
 .kb-outline .is-flagged i::after { content:'!'; font-size:12px; font-weight:700; line-height:1; color:var(--amber); }
 .kb-outline .is-none { color:var(--soft); } .kb-outline .is-none i::after { content:''; width:6px; height:6px; border-radius:50%; background:#c3cfd9; }
+.kb-outline em { display:inline-block; margin-left:8px; font-style:normal; font-size:13px; font-weight:600; color:var(--blue-dark); }
+.kb-check { display:flex; align-items:center; gap:8px; font-size:14px; cursor:pointer; } .kb-check input { width:16px; height:16px; margin:0 1px; accent-color:var(--blue); }
+.kb-removed { font-size:14px; color:var(--soft); } .kb-removed summary { cursor:pointer; padding:4px 0; } .kb-removed li { padding:4px 0 4px 16px; }
+.kb-source ins { background:#cfeeda; text-decoration:none; border-radius:3px; padding:1px 2px; } .kb-source del { background:#fbdcd9; color:#8f1d16; border-radius:3px; padding:1px 2px; }
 .kb-outline-select { display:none; }
 .kb-work { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:32px; align-items:start; }
 .kb-work-main { display:grid; gap:20px; } .kb-work h3 { font-size:18px; } .kb-lead { margin-top:-12px !important; color:var(--soft); }
@@ -115,7 +122,9 @@ button.kb-doc:hover:not(:disabled) { background:var(--wash); }
 .kb-ask { align-self:flex-end; background:var(--blue); color:#fff; } .kb-reply { align-self:flex-start; background:#fff; border:1px solid var(--line); display:grid; gap:8px; }
 .kb-reply p { white-space:pre-wrap; } .kb-reply.is-missing { background:var(--amber-tint); border-color:#f0d49b; }
 .kb-next { display:flex; flex-wrap:wrap; gap:6px; } .kb-next button { padding:6px 12px; border:1px solid #c6d3de; border-radius:16px; background:#fff; font-size:14px; text-align:left; } .kb-next button:hover:not(:disabled) { background:var(--tint); }
-.kb-chat-start { margin:auto !important; color:var(--soft); }
+.kb-chat-start { display:grid; gap:16px; justify-items:center; max-width:460px; margin:auto; color:var(--soft); } .kb-chat-start .kb-next { justify-content:center; color:var(--ink); gap:8px; }
+.kb-reply-actions { display:flex; gap:16px; flex-wrap:wrap; }
+.kb-live-answer { display:grid; gap:4px; padding-top:8px; border-top:1px solid var(--line); } .kb-live-answer strong { font-size:14px; color:var(--soft); }
 .kb-chat form { display:flex; gap:8px; } .kb-chat form input { flex:1; min-height:44px; box-sizing:border-box; } .kb-chat form .kb-button { min-height:44px; min-width:80px; }
 .kb-typing { display:flex; gap:5px; padding:14px; } .kb-typing i { width:7px; height:7px; border-radius:50%; background:#8fa3b4; animation:kb-breathe .6s ease-in-out infinite alternate; } .kb-typing i:nth-child(2) { animation-delay:.2s; } .kb-typing i:nth-child(3) { animation-delay:.4s; }
 .kb-behind { display:grid; align-content:start; gap:32px; overflow-y:auto; padding:8px 4px; } .kb-behind h3 { font-size:14px; color:var(--soft); font-weight:600; margin-bottom:8px; }

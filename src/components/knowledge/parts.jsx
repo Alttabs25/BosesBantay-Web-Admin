@@ -14,6 +14,13 @@ export function Progress({ done, total, label }) {
   </span>
 }
 
+/** Progress of an upload: the real percentage when the document service reports it for this document. */
+export function Reading({ title, percent }) {
+  const value = percent?.title === title && percent.percent > 0 ? percent.percent : null
+  return value === null ? <span className="kb-progress-track is-moving" role="progressbar" aria-label={`Reading ${title}`}><i /></span>
+    : <span className="kb-progress is-reading"><span className="kb-progress-track" role="progressbar" aria-label={`Reading ${title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value}><i style={{ width: `${value}%` }} /></span><span className="kb-progress-count">{value}%</span></span>
+}
+
 /** A small menu for the less common actions. `items`: [{ label, onSelect, danger }]. */
 export function Menu({ label, items }) {
   const [open, setOpen] = useState(false)
