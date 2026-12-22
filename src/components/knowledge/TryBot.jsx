@@ -4,7 +4,8 @@ import { relatedTopicReply } from '../../lib/relatedTopics'
 import { newestFirst, sampleQuestions } from '../../lib/knowledgeReview'
 import { chunkParagraphs } from '../../lib/chunkDisplay'
 
-const inline = text => String(text).split(/(\*\*[^*]+\*\*)/g).map((part, i) => part.startsWith('**') && part.length > 4 ? <strong key={i}>{part.slice(2, -2)}</strong> : part)
+// Bold text, and the [1] that points at a source shown as a small raised number.
+const inline = text => String(text).split(/(\*\*[^*]+\*\*|\s?\[\d+\])/g).map((part, i) => part.startsWith('**') && part.length > 4 ? <strong key={i}>{part.slice(2, -2)}</strong> : /^\s?\[\d+\]$/.test(part) ? <sup key={i}>{part.replace(/\D/g, '')}</sup> : part)
 // Stored text starts with "Document › Section", which the card's own title already says.
 const withoutTitle = source => { const title = `${source.filename} › ${source.heading}`; return source.excerpt.startsWith(title) ? source.excerpt.slice(title.length).trimStart() : source.excerpt }
 const withoutSources = text => text.split(/\n(?:Sources|Pinagmulan):\s*\n/)[0]
