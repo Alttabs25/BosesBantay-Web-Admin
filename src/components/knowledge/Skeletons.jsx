@@ -4,15 +4,15 @@ const Bar = ({ w, h = 12 }) => <i className="kb-bone" style={{ width: w, height:
 export function ListSkeleton() {
   return <div className="kb-library" role="status" aria-label="Loading documents">
     <div className="kb-library-bar"><i className="kb-bone kb-search" style={{ height: 40 }} /></div>
-    <ul className="kb-docs">{[46, 34, 52, 40].map(width => <li key={width}><div className="kb-doc"><Bar w={`${width}%`} h={14} /><Bar w="70%" h={6} /><Bar w={76} /><Bar w={60} /></div></li>)}</ul>
+    <ul className="kb-docs">{[46, 34, 52, 40].map(width => <li key={width}><div className="kb-doc"><span className="kb-doc-top"><Bar w={70} /><Bar w={76} /></span><Bar w={`${width + 20}%`} h={16} /><span className="kb-doc-foot"><Bar w="50%" h={6} /><Bar w={48} /></span></div></li>)}</ul>
   </div>
 }
 
 export function SectionSkeleton() {
   return <div className="kb-work">
     <div className="kb-work-main"><Bar w="55%" h={18} /><Bar w="90%" />
-      {[0, 1, 2, 3].map(i => <div className="kb-bone-row" key={i}><Bar w={72} /><Bar w={`${60 - i * 8}%`} /></div>)}
-      <i className="kb-bone" style={{ height: 120 }} /></div>
+      <div className="kb-answer"><Bar w={90} h={14} />{[0, 1, 2, 3].map(i => <div className="kb-bone-row" key={i}><Bar w={72} /><Bar w={`${60 - i * 8}%`} /></div>)}</div>
+      <div className="kb-answer"><Bar w={90} h={14} /><i className="kb-bone" style={{ height: 96 }} /></div></div>
     <div className="kb-source"><Bar w={110} />{[96, 88, 93, 70, 91, 84, 60].map(width => <Bar key={width} w={`${width}%`} />)}</div>
   </div>
 }

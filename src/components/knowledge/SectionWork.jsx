@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { cardFields, diffWords, joinWrapped, markText } from '../../lib/knowledgeReview'
 import { GrowingText, State } from './parts'
 
+const SHORT = new Set(['fee', 'office_hours', 'processing_time', 'office']) // shown side by side, for reading at a glance
 const ROWS = [['fee', 'Fee'], ['office_hours', 'Hours'], ['processing_time', 'Processing time'], ['office', 'Office'], ['requirements', 'Requirements'], ['steps', 'Steps']]
 
 function Problem({ text }) {
@@ -29,7 +30,7 @@ function Details({ card, canApprove, edit, onEdit, onUse, onSkip, busy, error })
         : <GrowingText value={fields[key]} maxLength={key === 'fee' ? 300 : 200} onChange={value => set(key, value.replace(/\n/g, ' '))} />}</label>)}
     </div> : <dl>
       <div><dt>Service</dt><dd>{fields.service_name}</dd></div>
-      {ROWS.filter(filled).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{Array.isArray(fields[key]) ? (key === 'steps' ? <ol>{fields[key].map((item, i) => <li key={i}>{item}</li>)}</ol> : <ul className={fields[key].length > 1 ? 'is-marked' : undefined}>{fields[key].map((item, i) => <li key={i}>{item}</li>)}</ul>) : fields[key]}</dd></div>)}
+      {ROWS.filter(filled).map(([key, label]) => <div key={key} className={SHORT.has(key) ? 'is-short' : undefined}><dt>{label}</dt><dd>{Array.isArray(fields[key]) ? (key === 'steps' ? <ol>{fields[key].map((item, i) => <li key={i}>{item}</li>)}</ol> : <ul className={fields[key].length > 1 ? 'is-marked' : undefined}>{fields[key].map((item, i) => <li key={i}>{item}</li>)}</ul>) : fields[key]}</dd></div>)}
     </dl>}
     {error && <Problem text={error} />}
   </section>
