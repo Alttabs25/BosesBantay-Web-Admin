@@ -76,7 +76,9 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
   useEffect(() => { if (current && sectionId !== current.id) onGo({ v: shown, s: current.id }, true) }, [current, sectionId, shown, onGo])
   useEffect(() => { if (current && moveFocus.current === current.id) { moveFocus.current = null; heading.current?.focus() } }, [current])
 
-  const open = id => { moveFocus.current = id; onGo({ v: shown, s: id }, true) }
+  // Which way the next section slides in: from the right going forward, from the left going back.
+  const [back, setBack] = useState(false)
+  const open = id => { setBack(items.findIndex(item => item.id === id) < at); moveFocus.current = id; onGo({ v: shown, s: id }, true) }
   const edit = (id, value) => { setErrors(previous => ({ ...previous, [id]: '' })); setEdits(previous => { const next = { ...previous }; if (value === null) delete next[id]; else next[id] = value; return next }) }
   const changed = item => item.cards.some(card => edits[card.id] && card.status !== 'retired') || (item.tagalog && edits[item.tagalog.id] !== undefined && edits[item.tagalog.id].trim() !== item.tagalog.content)
 
@@ -214,7 +216,7 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
           {comparison?.removed.length > 0 && <details className="kb-removed"><summary>Removed ({comparison.removed.length})</summary><ul>{comparison.removed.map((name, i) => <li key={i}>{name}</li>)}</ul></details>}
           <select className="kb-outline-select" aria-label="Section" value={current.id} onChange={event => open(event.target.value)}>{listed.map(item => <option key={item.id} value={item.id}>{item.state === 'done' ? '✓ ' : item.flagged ? '! ' : item.state === 'todo' ? '• ' : ''}{item.section.heading || 'Untitled section'}</option>)}</select>
         </nav>
-        <div className="kb-stage">
+        <div className={`kb-stage ${back ? 'is-back' : ''}`}>
           <SectionWork key={`${current.id}:${comparison ? 'compared' : ''}`} change={comparison?.changes[current.id]} onAsk={!archived && (canAdd || version.status === 'published') ? text => onTry(version, text) : null} item={current} data={ready} canApprove={canApprove && !archived} edits={edits} onEdit={edit} onUse={use} onSkip={skip} busy={Boolean(busy)} errors={errors} headingRef={heading} />
           <footer className="kb-stage-bar">
             <button type="button" className="kb-button" disabled={at <= 0} onClick={() => open(items[at - 1].id)}>Previous</button>

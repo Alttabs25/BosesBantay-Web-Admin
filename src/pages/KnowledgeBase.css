@@ -414,8 +414,31 @@ button.kb-queue-card:hover { background:#f6f9fe; }
   .kb-work-head { flex-wrap:wrap; gap:8px 16px; padding:14px var(--gutter); } .kb-work-main { padding:var(--gutter) var(--gutter) 0; } .kb-source { padding:var(--gutter); } .kb-answer { --pad:15px; } .kb-answer dl > div { grid-template-columns:98px minmax(0,1fr); gap:10px; padding:12px var(--pad); } .kb-stage-bar { padding:12px; gap:8px; } .kb-stage-bar .kb-button { padding:0 16px; } .kb-stage-bar .is-primary { min-width:0; }
   .kb-chat form .kb-button { right:23px; } .kb-ask, .kb-reply { max-width:92%; } .kb-chat-start > p { font-size:22px; }
 }
+/* Motion. Only movement and fading, so long lists stay smooth to scroll. */
+@keyframes kb-forward { from { opacity:0; transform:translateX(26px); } }
+@keyframes kb-backward { from { opacity:0; transform:translateX(-26px); } }
+@keyframes kb-dock { from { opacity:0; transform:translateY(28px) scale(.94); } }
+@keyframes kb-tick { from { opacity:0; transform:translateY(70%); } }
+.kb .kb-work-head h3, .kb .kb-work-main > *, .kb .kb-source > * { animation-name:kb-forward; animation-duration:.55s; }
+.kb .is-back .kb-work-head h3, .kb .is-back .kb-work-main > *, .kb .is-back .kb-source > * { animation-name:kb-backward; }
+.kb .kb-review-head { animation:none; }
+.kb-review-card, .kb-review-head > .kb-actions { animation:kb-settle .7s var(--glide) backwards; }
+.kb-review-card.is-facts { animation-delay:70ms; } .kb-review-head > .kb-actions { animation-delay:140ms; }
+.kb-review-head:has(.kb-menu-list) > .kb-actions { position:relative; z-index:8; }
+.kb .kb-stage-bar { animation:kb-dock .7s var(--spring) .25s backwards; }
+.kb .kb-done { animation:kb-pop .45s var(--spring) backwards; }
+.kb .kb-review-col .kb-progress-count b { display:inline-block; animation:kb-tick .45s var(--spring) backwards; }
+.kb .kb-work-head .kb-state { animation:kb-pop .5s var(--spring) .1s backwards; }
+.kb .kb-outline ol button { transition:transform .35s var(--spring), border-color .25s, background-color .25s, box-shadow .35s var(--glide); }
+.kb .kb-outline ol button:hover { transform:translateX(3px); box-shadow:0 8px 18px -12px #0b1a3666; }
+.kb .kb-outline ol button[aria-current] { box-shadow:0 10px 22px -14px #1e4fb3b3; }
+.kb .kb-outline ol button:active { transform:scale(.98); transition-duration:.1s; }
+.kb .kb-answer { transition:box-shadow .45s var(--glide), border-color .45s; }
+.kb .kb-answer:hover { box-shadow:0 0 0 1px #9fb2d9, 0 18px 34px -24px #0b1a3680; }
+.kb .kb-filters button:active { transform:scale(.95); }
+body:has(.kb) [aria-modal='true'] { animation:kb-settle .45s var(--spring) backwards; }
 @media (prefers-reduced-motion:reduce) {
-  .kb, .kb * { animation:none !important; transition:none !important; } .kb :is(button,.kb-queue-card):hover { transform:none !important; }
+  .kb, .kb *, body:has(.kb) [aria-modal='true'] { animation:none !important; transition:none !important; } .kb :is(button,.kb-queue-card):hover { transform:none !important; }
   .kb :is(.kb-bone,.kb-typing i) { animation:kb-breathe 2s ease-in-out infinite alternate !important; } .kb :is(.kb-refreshing::after,.is-moving .kb-track b) { animation:kb-move 4s ease-in-out infinite !important; }
 }
 

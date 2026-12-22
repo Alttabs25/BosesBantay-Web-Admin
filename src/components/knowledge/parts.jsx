@@ -10,7 +10,7 @@ export function State({ state, children }) {
 export function Progress({ done, total, label }) {
   return <span className={`kb-progress ${total && done === total ? 'is-full' : ''}`}>
     <span className="kb-progress-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}><i style={{ width: `${total ? done / total * 100 : 0}%` }} /></span>
-    <span className="kb-progress-count"><b>{done}</b> of {total}</span>
+    <span className="kb-progress-count"><b key={done}>{done}</b> of {total}</span>
   </span>
 }
 
