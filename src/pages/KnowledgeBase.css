@@ -343,7 +343,10 @@ button.kb-queue-card:hover { background:#f6f9fe; }
   .kb-review-body { flex:1; min-height:0; grid-template-columns:clamp(290px,24%,380px) minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
   .kb-outline { min-height:0; } .kb-outline ol { flex:1 1 0; }
   .kb-stage { min-height:0; } .kb-work { flex:1; min-height:0; }
-  .kb-stage-bar { position:static; }
+  /* The buttons float over the lower right; the text under them has room to scroll clear. */
+  .kb-stage-bar { position:absolute; right:26px; bottom:18px; left:auto; max-width:calc(100% - 44px); min-height:0; padding:12px; box-shadow:var(--float), 0 18px 40px -18px #0b1a3680; }
+  .kb-stage-bar .kb-button { padding-inline:18px; } .kb-stage-bar .is-primary { min-width:148px; margin-left:8px; }
+  .kb .kb-source { padding-bottom:108px; }
   .kb-try { flex:1; min-height:0; height:auto; grid-template-columns:minmax(0,1fr) minmax(320px,34%); grid-template-rows:minmax(0,1fr); }
 }
 /* Beside the table there is only room for the waiting list on a wide screen; below that the table, which lists the same first, stands alone. */

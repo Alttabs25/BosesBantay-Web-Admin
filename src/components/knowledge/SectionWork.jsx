@@ -62,24 +62,24 @@ export default function SectionWork({ item, data, canApprove, edits, onEdit, onU
     <header className="kb-work-head"><h3 ref={headingRef} tabIndex={-1}>{section.heading || 'Untitled section'}</h3>
       {item.state === 'done' ? <State state="live">Checked</State> : item.state === 'todo' && <State state="ready">{item.flagged ? 'Needs a closer look' : 'To check'}</State>}</header>
     <div className="kb-work-main">
-      <p className="kb-col">To approve</p>
+      <p className="kb-col">The bot will use</p>
       {section.summary && <section className="kb-answer" aria-label="Summary"><header><h4>Summary</h4></header><p>{section.summary}</p></section>}
       {failure && <p className="kb-look">{failure}</p>}
       {cards.map(card => <Details key={`${card.id}:${card.status}:${JSON.stringify(cardFields(card))}`} card={card} canApprove={canApprove} busy={busy} error={errors[card.id]} edit={edits[card.id]}
         onEdit={value => onEdit(card.id, value)} onUse={() => onUse('card', card)} onSkip={() => onSkip('card', card)} />)}
       {tagalog && <Wording unit={tagalog} canApprove={canApprove} busy={busy} waits={item.tagalogWaits} flags={wordingFlags} error={errors[tagalog.id]}
         text={edits[tagalog.id] ?? tagalog.content} onText={value => onEdit(tagalog.id, value)} onUse={() => onUse('tagalog', tagalog)} onSkip={() => onSkip('tagalog', tagalog)} />}
+      {onAsk && questions.length > 0 && <section className="kb-answer" aria-label="Try asking"><header><h4>Try asking</h4></header>
+        <div className="kb-ideas">{questions.slice(0, 3).map(text => <button type="button" key={text} onClick={() => onAsk(text)}>{text}</button>)}</div></section>}
       {item.state === 'none' && !failure && <p className="kb-nothing">Nothing to approve</p>}
     </div>
-    <div className="kb-source"><p className="kb-col">Reference</p><section className="kb-answer" aria-label="Original text">
+    <div className="kb-source"><p className="kb-col">From the file</p><section className="kb-answer" aria-label="Original text">
       <header><h4>Original{section.page_start ? `, page ${section.page_start}` : ''}</h4>
         {change?.kind === 'changed' && <button type="button" className="kb-link" aria-pressed={comparing} onClick={() => setShowChanges(!showChanges)}>{comparing ? 'Hide changes' : 'Show changes'}</button>}
         {!comparing && (facts?.length > 0 || item.missed.length > 0) && <div className="kb-key">{facts?.length > 0 && <mark className="is-fact">Found</mark>}{item.missed.length > 0 && <mark className="is-missed">Missed</mark>}</div>}</header>
       {comparing ? <p>{difference.map((part, i) => <span key={i}>{part.kind === 'removed' ? <del>{part.text}</del> : part.kind === 'added' ? <ins>{part.text}</ins> : part.text}{' '}</span>)}</p>
         : <p>{parts.map((part, i) => part.kind ? <mark key={i} className={`is-${part.kind}`}>{part.text}</mark> : part.text)}</p>}
     </section>
-      {onAsk && questions.length > 0 && <section className="kb-answer" aria-label="Try asking"><header><h4>Try asking</h4></header>
-        <div className="kb-ideas">{questions.slice(0, 3).map(text => <button type="button" key={text} onClick={() => onAsk(text)}>{text}</button>)}</div></section>}
     </div>
   </article>
 }
