@@ -39,14 +39,17 @@ function Row({ doc, state, percent, order, onOpen }) {
   </tr>
 }
 
-/** What is waiting for staff, beside the table. The first one is raised, with its action ready. */
+/** What is waiting for staff, beside the table. The first one has its action ready. */
 function NeedsYou({ rows, onOpen }) {
   return <aside className="kb-panel kb-queue" aria-label="Needs you">
     <h2>Needs you <span className="kb-badge">{rows.length}</span></h2>
     <ul>{rows.map(({ doc, state: { state, label, version } }, i) => {
       const review = version?.review
-      const body = <><span className="kb-queue-top"><State state={state}>{label}</State><span className="kb-mono">{dated(version)}</span></span>
-        <strong>{doc.title}</strong><span className="kb-doc-about">{review?.total ? `${review.done} of ${review.total} checked` : about(version)}</span></>
+      const left = review?.total ? review.total - review.done : null
+      const facts = [left === null ? about(version) : left ? `${left} left to check` : 'All checked', dated(version)].filter(Boolean).join(' · ')
+      const body = <>{state !== 'ready' && <span className="kb-queue-top"><State state={state}>{label}</State></span>}
+        <strong>{doc.title}</strong><span className="kb-doc-about">{facts}</span>
+        {review?.total ? <Progress {...review} label={`Sections checked in ${doc.title}`} /> : null}</>
       const action = state === 'ready' ? 'Review' : 'Open'
       return <li key={doc.id} style={{ '--i': i }}>{i === 0 ? <div className="kb-queue-card is-first">{body}<button type="button" className="kb-button is-primary" aria-label={`${action} ${doc.title}`} onClick={() => onOpen(doc)}>{action}</button></div>
         : <button type="button" className="kb-queue-card" onClick={() => onOpen(doc)}>{body}</button>}</li>
