@@ -1,0 +1,74 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { cardFields, joinWrapped, markText } from '../../lib/knowledgeReview'
+import { GrowingText } from './parts'
+
+const ROWS = [['fee', 'Fee'], ['office_hours', 'Hours'], ['processing_time', 'Processing time'], ['office', 'Office'], ['requirements', 'Requirements'], ['steps', 'Steps']]
+
+function Problem({ text }) {
+  const box = useRef(null)
+  useEffect(() => { box.current?.scrollIntoView({ block: 'nearest' }) }, [text])
+  return <p ref={box} className="kb-problem" role="alert">{text}</p>
+}
+
+function Details({ card, canApprove, edit, onEdit, onUse, onSkip, busy, error }) {
+  const [editing, setEditing] = useState(Boolean(edit))
+  const fields = edit || cardFields(card)
+  const off = card.status === 'retired'
+  const set = (key, value) => onEdit({ ...fields, [key]: value })
+  const filled = ([key]) => Array.isArray(fields[key]) ? fields[key].length > 0 : fields[key]
+  return <section className={`kb-answer ${off ? 'is-off' : ''}`} aria-label={`Details: ${card.service_name}`}>
+    <header><h4>{off ? 'Details, not used' : 'Details'}</h4>
+      {canApprove && <div>{off ? <button type="button" className="kb-link" disabled={busy} onClick={onUse}>Use</button> : <>
+        <button type="button" className="kb-link" disabled={busy} onClick={() => { if (editing) onEdit(null); setEditing(!editing) }}>{!editing ? 'Edit' : edit ? 'Undo changes' : 'Close'}</button>
+        <button type="button" className="kb-link is-quiet" disabled={busy} onClick={onSkip}>Do not use</button></>}</div>}
+    </header>
+    {editing && !off ? <div className="kb-fields">
+      <label><span>Service</span><input type="text" value={fields.service_name} maxLength={180} onChange={event => set('service_name', event.target.value)} /></label>
+      {ROWS.map(([key, label]) => <label key={key}><span>{label}</span>{Array.isArray(fields[key])
+        ? <GrowingText value={fields[key].join('\n')} placeholder="One per line" onChange={value => set(key, value === '' ? [] : value.split('\n'))} />
+        : <GrowingText value={fields[key]} maxLength={key === 'fee' ? 300 : 200} onChange={value => set(key, value.replace(/\n/g, ' '))} />}</label>)}
+    </div> : <dl>
+      <div><dt>Service</dt><dd>{fields.service_name}</dd></div>
+      {ROWS.filter(filled).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{Array.isArray(fields[key]) ? (key === 'steps' ? <ol>{fields[key].map((item, i) => <li key={i}>{item}</li>)}</ol> : <ul>{fields[key].map((item, i) => <li key={i}>{item}</li>)}</ul>) : fields[key]}</dd></div>)}
+    </dl>}
+    {error && <Problem text={error} />}
+  </section>
+}
+
+function Wording({ unit, canApprove, text, onText, waits, flags, onUse, onSkip, busy, error }) {
+  const off = unit.review_state === 'hidden' && !waits
+  return <section className={`kb-answer ${off ? 'is-off' : ''}`} aria-label="Tagalog wording">
+    <header><h4>{off ? 'Tagalog, not used' : 'Tagalog'}</h4>
+      {canApprove && <div>{off ? <button type="button" className="kb-link" disabled={busy} onClick={onUse}>Use</button>
+        : <button type="button" className="kb-link is-quiet" disabled={busy} onClick={onSkip}>Do not use</button>}</div>}
+    </header>
+    {canApprove && !off ? <GrowingText value={text} maxLength={600} aria-label="Tagalog wording" lang="tl" onChange={onText} /> : <p lang="tl">{unit.content}</p>}
+    {waits && flags.map((flag, i) => <p key={i} className="kb-look">{flag}</p>)}
+    {error && <Problem text={error} />}
+  </section>
+}
+
+export default function SectionWork({ item, data, canApprove, edits, onEdit, onUse, onSkip, busy, errors, headingRef }) {
+  const { section, cards, tagalog } = item
+  const facts = data.facts?.[section.id]
+  const parts = useMemo(() => markText(joinWrapped(section.content), facts, item.missed), [section.content, facts, item.missed])
+  const wordingFlags = data.tagalog_warnings?.[section.id] || []
+  const failure = data.enrich_errors?.[section.id]
+  return <article className="kb-work">
+    <div className="kb-work-main">
+      <h3 ref={headingRef} tabIndex={-1}>{section.heading || 'Untitled section'}</h3>
+      {section.summary && <p className="kb-lead">{section.summary}</p>}
+      {failure && <p className="kb-look">{failure}</p>}
+      {cards.map(card => <Details key={`${card.id}:${card.status}:${JSON.stringify(cardFields(card))}`} card={card} canApprove={canApprove} busy={busy} error={errors[card.id]} edit={edits[card.id]}
+        onEdit={value => onEdit(card.id, value)} onUse={() => onUse('card', card)} onSkip={() => onSkip('card', card)} />)}
+      {tagalog && <Wording unit={tagalog} canApprove={canApprove} busy={busy} waits={item.tagalogWaits} flags={wordingFlags} error={errors[tagalog.id]}
+        text={edits[tagalog.id] ?? tagalog.content} onText={value => onEdit(tagalog.id, value)} onUse={() => onUse('tagalog', tagalog)} onSkip={() => onSkip('tagalog', tagalog)} />}
+      {item.state === 'none' && !failure && <p className="kb-nothing">Nothing to approve</p>}
+    </div>
+    <div className="kb-source">
+      <header><h4>Document{section.page_start ? `, page ${section.page_start}` : ''}</h4>
+        {(facts?.length > 0 || item.missed.length > 0) && <div className="kb-key">{facts?.length > 0 && <mark className="is-fact">Found</mark>}{item.missed.length > 0 && <mark className="is-missed">Missed</mark>}</div>}</header>
+      <p>{parts.map((part, i) => part.kind ? <mark key={i} className={`is-${part.kind}`}>{part.text}</mark> : part.text)}</p>
+    </div>
+  </article>
+}

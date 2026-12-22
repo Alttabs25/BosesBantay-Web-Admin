@@ -43,7 +43,8 @@ def handle(path, payload, database, models):
         by_doc = {}
         for v in versions:
             by_doc.setdefault(v['document_id'], []).append(v)
-        return 200, {'documents': [{**d, 'versions': by_doc.get(d['id'], [])} for d in docs]}
+        progress = _review_progress(database, [v['id'] for v in versions if v['status'] in ('ready', 'published')])
+        return 200, {'documents': [{**d, 'versions': [{**v, 'review': progress.get(v['id'])} for v in by_doc.get(d['id'], [])]} for d in docs]}
     if path == '/kb/review':
         version_id = payload.get('version_id')
         if not isinstance(version_id, str):
@@ -59,8 +60,11 @@ def handle(path, payload, database, models):
         card_id, approve = payload.get('card_id'), payload.get('approve')
         if not isinstance(card_id, str) or not isinstance(approve, bool):
             raise KbError(400, 'Choose a card and a decision.')
-        database.table('kb_cards').update({'status': 'approved' if approve else 'retired'}).eq('id', card_id).execute()
-        return 200, {'card_id': card_id, 'status': 'approved' if approve else 'retired'}
+        change = {'status': 'approved' if approve else 'retired'}
+        if payload.get('fields') is not None:
+            change.update(_card_correction(card_id, payload['fields'], database, models))
+        database.table('kb_cards').update(change).eq('id', card_id).execute()
+        return 200, {'card_id': card_id, 'status': change['status']}
     if path == '/kb/tagalog':
         return _tagalog_edit(payload, database, models)
     if path == '/kb/tagalog-fill':
@@ -105,8 +109,10 @@ def handle(path, payload, database, models):
             found = kb_retrieval.retrieve_v2(question.strip(), database, models, 4, 0.0, log=False)
         except Exception:
             raise KbError(502, 'The search could not run. Check that the AI server and the database are running.') from None
+        import kb_preview
+        places = kb_preview.locate_sections(database, [p.source_id for p in found])
         return 200, {'results': [{'document': p.source, 'page': p.page, 'similarity': round(float(p.similarity), 3),
-                                  'passes': float(p.similarity) >= config.SIMILARITY_THRESHOLD, 'text': p.content[:600]} for p in found]}
+                                  'passes': float(p.similarity) >= config.SIMILARITY_THRESHOLD, 'text': p.content[:600], **places.get(p.source_id, {})} for p in found]}
     if path in {'/kb/archive', '/kb/restore'}:
         doc_id = payload.get('document_id')
         if not isinstance(doc_id, str):
@@ -121,9 +127,64 @@ def handle(path, payload, database, models):
             if live:
                 query = query.neq('review_state', 'hidden')  # restoring never brings back what staff hid
             query.execute()
-        database.table('kb_documents').update({'status': 'published' if live else 'archived'}).eq('id', doc_id).execute()
-        return 200, {'document_id': doc_id, 'status': 'published' if live else 'archived'}
+        # A document that was never published goes back to being a draft, not to "published" with nothing live.
+        status = 'archived' if not live else 'published' if version_id else 'draft'
+        database.table('kb_documents').update({'status': status}).eq('id', doc_id).execute()
+        return 200, {'document_id': doc_id, 'status': status}
     raise KbError(404, 'Unknown knowledge base action.')
+
+
+def _review_progress(database, version_ids):
+    """{version id: {'total', 'done'}}: sections with something to approve, and how many have nothing left to approve."""
+    from kb_preview import all_rows
+    if not version_ids:
+        return {}
+    try:
+        cards = all_rows(lambda: database.table('kb_cards').select('id,version_id,section_id,status').in_('version_id', version_ids).order('id'))
+        wording = all_rows(lambda: database.table('kb_search_units').select('id,version_id,section_id,review_state').in_('version_id', version_ids)
+                           .eq('kind', 'summary').eq('language', 'tl').order('id'))
+    except Exception:
+        return {}  # progress is a convenience; the list must load without it
+    waiting = {}
+    for row in cards + wording:
+        sections = waiting.setdefault(row['version_id'], {})
+        sections[row['section_id']] = sections.get(row['section_id'], False) or row.get('status') == 'draft' or row.get('review_state') == 'auto'
+    return {version: {'total': len(sections), 'done': sum(not open_ for open_ in sections.values())} for version, sections in waiting.items()}
+
+
+CARD_TEXT = {'service_name': 180, 'fee': 300, 'office_hours': 200, 'processing_time': 200, 'office': 200}
+CARD_LISTS = ('requirements', 'steps')
+FIELD_NAMES = {'fee': 'fee', 'office_hours': 'office hours', 'processing_time': 'processing time', 'office': 'office', 'requirements': 'requirement', 'steps': 'step'}
+
+
+def _card_correction(card_id, fields, database, models):
+    """Staff corrections to a card, held to the same rule as the AI: every value must be in the document's own text."""
+    from ingestion.index_local import embed, PREFIX_DOC
+    from ingestion.publish import _fee
+    from ingestion.verify import claim_supported
+    if not isinstance(fields, dict) or set(fields) - set(CARD_TEXT) - set(CARD_LISTS) \
+            or any(not isinstance(fields.get(key, ''), str) or len(fields.get(key, '')) > limit for key, limit in CARD_TEXT.items()) \
+            or any(not isinstance(fields.get(key, []), list) or len(fields.get(key, [])) > 30 or any(not isinstance(item, str) or len(item) > 300 for item in fields.get(key, [])) for key in CARD_LISTS):
+        raise KbError(400, 'Check the details and try again.')
+    text = {key: ' '.join(fields.get(key, '').split()) for key in CARD_TEXT}
+    lists = {key: [' '.join(item.split()) for item in fields.get(key, []) if item.strip()] for key in CARD_LISTS}
+    if not text['service_name']:
+        raise KbError(422, 'Enter the name of the service.')
+    if not any(text[key] for key in CARD_TEXT if key != 'service_name') and not any(lists.values()):
+        raise KbError(422, 'Enter at least one detail, or choose Do not use.')
+    cards = database.table('kb_cards').select('id,section_id,service_name').eq('id', card_id).limit(1).execute().data
+    if not cards:
+        raise KbError(404, 'These details no longer exist. Refresh the page.')
+    section = (database.table('kb_sections').select('heading,content').eq('id', cards[0]['section_id']).limit(1).execute().data or [{}])[0]
+    source = f"{section.get('heading') or ''}\n{section.get('content') or ''}"
+    for key, value in [(k, text[k]) for k in CARD_TEXT if k != 'service_name' and text[k]] + [(k, item) for k in CARD_LISTS for item in lists[k]]:
+        if not claim_supported(value, source):
+            raise KbError(422, f'The {FIELD_NAMES[key]} "{value[:80]}" is not in this section of the document.')
+    change = {'service_name': text['service_name'], 'fee_note': text['fee'] or None, 'fee_amount': _fee(text['fee']),
+              **{key: text[key] or None for key in ('office_hours', 'processing_time', 'office')}, **lists}
+    if text['service_name'] != cards[0]['service_name']:
+        change['embedding'] = [float(x) for x in embed(models, [text['service_name']], PREFIX_DOC)[0]]
+    return change
 
 
 def _version(database, version_id):

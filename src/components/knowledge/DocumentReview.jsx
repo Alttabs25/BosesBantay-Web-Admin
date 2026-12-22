@@ -1,0 +1,163 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, Check } from 'lucide-react'
+import { useToast } from '../../context/ToastContext'
+import { documentRequest } from '../../lib/documentAdmin'
+import { nextWaiting, openableVersions, progressOf, reviewItems } from '../../lib/knowledgeReview'
+import ConfirmDialog from '../ConfirmDialog'
+import SectionWork from './SectionWork'
+import { Menu, Progress, State, shortDate } from './parts'
+
+const VERSION_STATE = { ready: ['ready', 'Not live'], published: ['live', 'Live'], superseded: ['archived', 'Older'] }
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+export default function DocumentReview({ doc, versionId, sectionId, canApprove, canAdd, reading, edits, setEdits, onGo, onBack, onTry, onUpload, onChanged }) {
+  const { showToast } = useToast()
+  const versions = useMemo(() => openableVersions(doc), [doc])
+  const published = versions.find(v => v.status === 'published') // stays so while archived: it is what Restore brings back
+  const live = doc.status !== 'archived' && published
+  const version = versions.find(v => v.id === versionId) || versions.find(v => v.status === 'ready' && (!published || v.version_no > published.version_no)) || published || versions[0]
+  const [data, setData] = useState(null)
+  const [failed, setFailed] = useState('')
+  const [fresh, setFresh] = useState(() => new Set())
+  const [errors, setErrors] = useState({})
+  const [busy, setBusy] = useState('')
+  const [confirm, setConfirm] = useState(null)
+  const heading = useRef(null)
+  const moveFocus = useRef(null)
+  const shown = version?.id
+
+  const load = useCallback(async () => {
+    if (!shown) return null
+    setFailed('')
+    try { const result = await documentRequest('/kb/review', { version_id: shown }); setData({ ...result, for: shown }); return result }
+    catch (error) { setFailed(error.message); return null }
+  }, [shown])
+  useEffect(() => { setData(null); setErrors({}); load() }, [load])
+
+  const ready = data?.for === shown ? data : null
+  const items = useMemo(() => ready ? reviewItems(ready, fresh) : [], [ready, fresh])
+  const progress = progressOf(items)
+  const current = items.find(item => item.id === sectionId) || items.find(item => item.state === 'todo') || items[0]
+  const at = items.indexOf(current)
+  const clean = items.filter(item => item.state === 'todo' && !item.flagged)
+  const archived = doc.status === 'archived'
+
+  // Stay on the section being worked on: without this, finishing the first unchecked one would jump by itself.
+  useEffect(() => { if (current && sectionId !== current.id) onGo({ v: shown, s: current.id }, true) }, [current, sectionId, shown, onGo])
+  useEffect(() => { if (current && moveFocus.current === current.id) { moveFocus.current = null; heading.current?.focus() } }, [current])
+
+  const open = id => { moveFocus.current = id; onGo({ v: shown, s: id }, true) }
+  const edit = (id, value) => { setErrors(previous => ({ ...previous, [id]: '' })); setEdits(previous => { const next = { ...previous }; if (value === null) delete next[id]; else next[id] = value; return next }) }
+  const changed = item => item.cards.some(card => edits[card.id] && card.status !== 'retired') || (item.tagalog && edits[item.tagalog.id] !== undefined && edits[item.tagalog.id].trim() !== item.tagalog.content)
+
+  async function saveCard(card, approve) {
+    const fields = approve && edits[card.id] ? { ...edits[card.id], requirements: edits[card.id].requirements.map(x => x.trim()).filter(Boolean), steps: edits[card.id].steps.map(x => x.trim()).filter(Boolean) } : null
+    try {
+      const result = await documentRequest('/kb/card', { card_id: card.id, approve, ...(fields ? { fields } : {}) })
+      setData(previous => ({ ...previous, cards: previous.cards.map(row => row.id !== card.id ? row : { ...row, ...(fields ? { ...fields, fee_note: fields.fee, fee_amount: null } : {}), status: result.status }) }))
+      edit(card.id, null)
+    } catch (error) { throw Object.assign(error, { item: card.id }) }
+  }
+  async function saveTagalog(unit, approve) {
+    const text = (approve ? edits[unit.id] ?? unit.content : unit.content).trim()
+    try {
+      const result = await documentRequest('/kb/tagalog', { unit_id: unit.id, text, approve })
+      setData(previous => ({ ...previous, tagalog: previous.tagalog.map(row => row.id !== unit.id ? row : { ...row, content: text.split(/\s+/).join(' '), review_state: result.review_state, is_live: result.is_live }) }))
+      setFresh(previous => { const next = new Set(previous); next.delete(unit.id); return next })
+      edit(unit.id, null)
+    } catch (error) { throw Object.assign(error, { item: unit.id }) }
+  }
+  /** Runs one change; a problem is shown beside the field it belongs to. */
+  async function attempt(name, work) {
+    if (busy) return false
+    setBusy(name)
+    try { await work(); return true }
+    catch (error) { if (error.item) setErrors(previous => ({ ...previous, [error.item]: error.message })); else showToast(error.message, 'error'); return false }
+    finally { setBusy('') }
+  }
+  async function approveItem(item) {
+    for (const card of item.cards) if (card.status === 'draft' || (card.status === 'approved' && edits[card.id])) await saveCard(card, true)
+    const unit = item.tagalog
+    if (unit && (item.tagalogWaits || (unit.review_state === 'approved' && edits[unit.id] !== undefined))) await saveTagalog(unit, true)
+  }
+  async function approve() {
+    const wasWaiting = current.state === 'todo'
+    if (!await attempt('approve', () => approveItem(current))) return
+    if (!wasWaiting) { showToast('Saved'); return }
+    const next = nextWaiting(items, current.id)
+    if (next) open(next.id)
+  }
+  const use = (kind, row) => attempt('use', () => kind === 'card' ? saveCard(row, true) : saveTagalog(row, true))
+  const skip = (kind, row) => attempt('skip', () => kind === 'card' ? saveCard(row, false) : saveTagalog(row, false))
+  async function approveClean() {
+    let count = 0
+    await attempt('several', async () => { for (const item of clean) { await approveItem(item); count++ } })
+    if (count) showToast(`${plural(count, 'section')} approved`)
+  }
+  async function act(name, path, body, message) {
+    if (await attempt(name, () => documentRequest(path, body))) { showToast(message); await onChanged(); return true }
+    return false
+  }
+  async function fill() {
+    const before = new Set(ready.tagalog.map(unit => unit.id))
+    if (!await attempt('fill', () => documentRequest('/kb/tagalog-fill', { version_id: shown }))) return
+    const result = await load()
+    const added = (result?.tagalog || []).filter(unit => !before.has(unit.id))
+    setFresh(previous => new Set([...previous, ...added.map(unit => unit.id)]))
+    showToast(added.length ? `Tagalog written for ${plural(added.length, 'section')}` : 'No Tagalog could be written. Please try again later.', added.length ? 'success' : 'error')
+  }
+
+  const missing = ready ? items.filter(item => !item.section.is_boilerplate && !item.tagalog).length : 0
+  const unchecked = progress.total - progress.done
+  const unsaved = items.filter(changed).length
+  const menu = [
+    ...(canAdd && !reading ? [{ label: 'Upload new version', onSelect: onUpload }] : []),
+    ...(canApprove && missing > 0 && !busy ? [{ label: `Write missing Tagalog (${missing})`, onSelect: fill }] : []),
+    ...(canApprove && !archived && !busy ? [{ label: 'Archive', danger: true, onSelect: () => setConfirm({ title: 'Archive this document?', message: live ? 'The bot stops using it. You can restore it later.' : 'You can restore it later.', label: 'Archive', danger: true, run: async () => { if (await act('archive', '/kb/archive', { document_id: doc.id }, 'Archived')) onBack() } }) }] : []),
+  ]
+  const publish = () => setConfirm({
+    title: version.status === 'superseded' ? `Make version ${version.version_no} live?` : 'Publish to residents?', danger: false, label: version.status === 'superseded' ? 'Make live' : 'Publish',
+    message: [live ? `It replaces version ${live.version_no}.` : 'The bot starts using this document.', unchecked ? `${plural(unchecked, 'section')} not checked yet.` : '', unsaved ? `Unsaved changes in ${plural(unsaved, 'section')} are not included.` : ''].filter(Boolean).join(' '),
+    run: () => act('publish', '/kb/publish', { version_id: shown }, 'Live') })
+  const [stateKey, stateLabel] = archived ? ['archived', 'Archived'] : VERSION_STATE[version?.status] || ['failed', 'Could not be read']
+
+  return <div className="kb-review">
+    <header className="kb-review-head">
+      <button type="button" className="kb-icon-button" aria-label="Back to documents" onClick={onBack}><ArrowLeft size={20} /></button>
+      <div className="kb-review-title"><h2>{doc.title}</h2>
+        <div>{versions.length > 1 ? <select aria-label="Version" value={shown} onChange={event => onGo({ v: event.target.value, s: null })}>{versions.map(v => <option key={v.id} value={v.id}>Version {v.version_no}{v === live ? ' (live)' : ''}, {shortDate(v.published_at || v.created_at)}</option>)}</select>
+          : version && <span className="kb-quiet">Version {version.version_no}</span>}<State state={stateKey}>{stateLabel}</State></div></div>
+      <div className="kb-actions">
+        {version && !archived && (canAdd || version.status === 'published') && <button type="button" className="kb-button" onClick={() => onTry(version)}>Try the bot</button>}
+        {canApprove && archived && <button type="button" className="kb-button is-primary" disabled={Boolean(busy)} onClick={() => act('restore', '/kb/restore', { document_id: doc.id }, 'Restored')}>Restore</button>}
+        {canApprove && !archived && ready && ['ready', 'superseded'].includes(version.status) && <button type="button" className={`kb-button ${unchecked ? 'is-outline' : 'is-primary'}`} disabled={Boolean(busy)} onClick={publish}>{version.status === 'superseded' ? 'Make live' : 'Publish'}</button>}
+        <Menu label="More actions" items={menu} />
+      </div>
+    </header>
+    {(version?.parse_report?.warnings || []).map((warning, i) => <p key={i} className="kb-look">{warning}</p>)}
+    {failed ? <div className="kb-empty" role="alert"><strong>{failed}</strong><button type="button" className="kb-button" onClick={load}>Try again</button></div>
+      : !version ? <div className="kb-empty"><strong>This file could not be read</strong>{canAdd && <button type="button" className="kb-button" disabled={Boolean(reading)} onClick={onUpload}>Choose another file</button>}</div>
+      : !ready ? <div className="kb-loading" role="status" aria-label="Loading"><i /><i /><i /></div>
+      : !current ? <div className="kb-empty"><strong>No sections found</strong></div>
+      : <div className="kb-review-body">
+        <nav className="kb-outline" aria-label="Sections">
+          {progress.total > 0 && <Progress {...progress} label="Sections checked" />}
+          {canApprove && clean.length > 1 && <button type="button" className="kb-link" disabled={Boolean(busy)} onClick={() => setConfirm({ title: `Approve ${clean.length} sections?`, message: 'These have nothing flagged. Flagged sections stay for you to read.', label: 'Approve', danger: false, run: approveClean })}>{busy === 'several' ? 'Approving…' : `Approve ${clean.length} with nothing flagged`}</button>}
+          <ol>{items.map(item => <li key={item.id}><button type="button" className={`is-${item.state} ${item.flagged ? 'is-flagged' : ''}`} aria-current={item === current ? 'step' : undefined} onClick={() => open(item.id)}>
+            <i aria-hidden="true">{item.state === 'done' && <Check size={12} strokeWidth={3} />}</i><span>{item.section.heading || 'Untitled section'}</span>
+            <span className="kb-hidden">{item.state === 'done' ? ', checked' : item.state === 'todo' ? (item.flagged ? ', needs a closer look' : ', not checked') : ''}</span></button></li>)}</ol>
+          <select className="kb-outline-select" aria-label="Section" value={current.id} onChange={event => open(event.target.value)}>{items.map(item => <option key={item.id} value={item.id}>{item.state === 'done' ? '✓ ' : item.flagged ? '! ' : item.state === 'todo' ? '• ' : ''}{item.section.heading || 'Untitled section'}</option>)}</select>
+        </nav>
+        <div className="kb-stage">
+          <SectionWork key={current.id} item={current} data={ready} canApprove={canApprove && !archived} edits={edits} onEdit={edit} onUse={use} onSkip={skip} busy={Boolean(busy)} errors={errors} headingRef={heading} />
+          <footer className="kb-stage-bar">
+            <button type="button" className="kb-button" disabled={at <= 0} onClick={() => open(items[at - 1].id)}>Previous</button>
+            <button type="button" className="kb-button" disabled={at >= items.length - 1} onClick={() => open(items[at + 1].id)}>Next</button>
+            {canApprove && !archived && (current.state === 'todo' || changed(current)) && <button type="button" className="kb-button is-primary" disabled={Boolean(busy)} onClick={approve}>{busy === 'approve' ? 'Saving…' : current.state !== 'todo' ? 'Save' : changed(current) ? 'Save and approve' : 'Approve'}</button>}
+          </footer>
+        </div>
+      </div>}
+    {busy === 'fill' && <p className="kb-floating" role="status">Writing Tagalog. This can take a few minutes.</p>}
+    <ConfirmDialog open={Boolean(confirm)} onClose={() => setConfirm(null)} onConfirm={() => confirm.run()} title={confirm?.title || ''} message={confirm?.message} confirmLabel={confirm?.label} cancelLabel="Cancel" danger={Boolean(confirm?.danger)} />
+  </div>
+}

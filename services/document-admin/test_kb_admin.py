@@ -158,5 +158,51 @@ class KbAdminTests(unittest.TestCase):
         self.assertEqual([u['review_state'] for u in updates], ['approved', 'hidden'])
 
 
+    def _tables(self, rows, updates):
+        class Q:
+            def __init__(self, name): self.name = name
+            def select(self, *a): return self
+            def eq(self, *a): return self
+            def neq(self, *a): return self
+            def in_(self, *a): return self
+            def order(self, *a, **k): return self
+            def limit(self, *a): return self
+            def lt(self, *a): return self
+            def range(self, start, end): self.start = start; return self
+            def update(self, row): updates.append((self.name, row)); return self
+            def execute(self): return type('R', (), {'data': rows.get(self.name, [])})()
+
+        class Db:
+            def table(self, name): return Q(name)
+        return Db()
+
+    def test_card_corrections_must_be_in_the_document(self):
+        updates = []
+        db = self._tables({'kb_cards': [{'id': 'c', 'section_id': 's', 'service_name': 'Barangay Clearance'}],
+                           'kb_sections': [{'heading': 'Section 4. Barangay Clearance', 'content': 'Fee: PHP 50 for residents. Bring a valid ID.'}]}, updates)
+        good = {'service_name': 'Barangay Clearance', 'fee': 'PHP 50 for residents', 'requirements': ['Valid ID', ' ']}
+        self.assertEqual(kb_admin.handle('/kb/card', {'card_id': 'c', 'approve': True, 'fields': good}, db, None)[1]['status'], 'approved')
+        row = updates[0][1]
+        self.assertEqual((row['fee_note'], row['fee_amount'], row['requirements'], row['office_hours'], row['status']), ('PHP 50 for residents', 50.0, ['Valid ID'], None, 'approved'))
+        for bad, status in [({**good, 'fee': 'PHP 75'}, 422), ({**good, 'service_name': ' '}, 422), ({'service_name': 'X'}, 422), ({**good, 'status': 'approved'}, 400), ({**good, 'fee': 5}, 400), ('x', 400)]:
+            with self.assertRaises(kb_admin.KbError) as ctx:
+                kb_admin.handle('/kb/card', {'card_id': 'c', 'approve': True, 'fields': bad}, db, None)
+            self.assertEqual(ctx.exception.status, status, bad)
+        self.assertEqual(len(updates), 1)  # a refused correction saves nothing
+
+    def test_the_list_says_how_much_of_each_version_is_reviewed(self):
+        db = self._tables({'kb_documents': [{'id': 'd', 'title': 'T'}], 'kb_document_versions': [{'id': 'v', 'document_id': 'd', 'status': 'ready'}, {'id': 'old', 'document_id': 'd', 'status': 'superseded'}],
+                           'kb_cards': [{'id': '1', 'version_id': 'v', 'section_id': 'a', 'status': 'approved'}, {'id': '2', 'version_id': 'v', 'section_id': 'b', 'status': 'draft'}],
+                           'kb_search_units': [{'id': '3', 'version_id': 'v', 'section_id': 'a', 'review_state': 'auto'}, {'id': '4', 'version_id': 'v', 'section_id': 'c', 'review_state': 'hidden'}]}, [])
+        versions = kb_admin.handle('/kb/documents', {}, db, None)[1]['documents'][0]['versions']
+        self.assertEqual([v['review'] for v in versions], [{'total': 3, 'done': 1}, None])
+
+    def test_restoring_a_never_published_document_makes_it_a_draft_again(self):
+        updates = []
+        db = self._tables({'kb_documents': [{'current_version_id': None}]}, updates)
+        self.assertEqual(kb_admin.handle('/kb/restore', {'document_id': 'd'}, db, None)[1]['status'], 'draft')
+        self.assertEqual(updates, [('kb_documents', {'status': 'draft'})])
+
+
 if __name__ == '__main__':
     unittest.main()

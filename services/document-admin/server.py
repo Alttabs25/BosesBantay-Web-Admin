@@ -280,19 +280,28 @@ def serve(root, port):
                     question, session_id = payload.get('question'), payload.get('session_id')
                     if not isinstance(question, str) or not 1 <= len(question.strip()) <= 4000: raise RequestError(400, 'Enter a question up to 4,000 characters.')
                     if not isinstance(session_id, str) or not re.fullmatch(r'[a-f0-9-]{32,36}',session_id): raise RequestError(400, 'Start a new test chat.')
+                    import kb_preview
+                    # Optional: answer as if this unpublished version were live. Nothing is published or recorded.
+                    preview_id = payload.get('version_id')
+                    answer_database = database
+                    if preview_id is not None:
+                        if not isinstance(preview_id, str) or not re.fullmatch(r'[a-f0-9-]{36}', preview_id): raise RequestError(400, 'Choose a version to try.')
+                        answer_database = kb_preview.draft_database(database, preview_id)
+                        if answer_database is None: raise RequestError(409, 'This version is not ready to try yet.')
                     if not LOCK.acquire(blocking=False): raise RequestError(409, 'An indexing or test request is running. Please wait.')
                     try:
                         started = time.perf_counter()
                         try:
                             with preview_settings(load_settings() if self.path == '/chatbot/message' else payload.get('settings', load_settings())):
-                                events = list(stream_session_message(question, 'admin-' + session_id, test_store, database=database, models=Client(host=config.OLLAMA_HOST, timeout=180)))
+                                events = list(stream_session_message(question, 'admin-' + session_id, test_store, database=answer_database, models=Client(host=config.OLLAMA_HOST, timeout=180)))
                         except ValueError as error: raise RequestError(400, str(error)) from None
                         answer = ''.join(event.text for event in events if event.kind == 'text')
                         sources = next((event.sources for event in reversed(events) if event.kind == 'done'), ())
                         failed = any(answer.startswith(message) for message in [*FRIENDLY_ERROR.values(), *UNVERIFIED.values()])
-                        if self.path == '/chatbot/message' and any(event.kind == 'unanswered' for event in events):
+                        if self.path == '/chatbot/message' and preview_id is None and any(event.kind == 'unanswered' for event in events):
                             try: inbox.add(redact_personal_text(question))
                             except Exception: logger.exception('Unanswered question recording failed')
+                        places = kb_preview.locate_sections(database, [source.source_id for source in sources])
                         state = test_store.load('admin-' + session_id)
                         menu = load_kb()
                         suggestions = []
@@ -302,7 +311,7 @@ def serve(root, port):
                                 category = next((item for item in menu['categories'] if item['id'] == state.selected_category), None)
                                 suggestions = [localized(item['name'],state.language) for item in category['topics']] if category else []
                             elif state.current_step == 'detail': suggestions = [localized(item['name'],state.language) for item in menu['details']]
-                        return self.respond(200, {'answer': answer, 'overview_changed': self.path == '/chatbot/message' and any(event.kind == 'unanswered' for event in events), 'suggestions': suggestions, 'status': 'service_failure' if failed else ('answer' if sources else state.current_step), 'elapsed_ms': round((time.perf_counter()-started)*1000), 'language': state.language, 'sources': [{'id': source.number, 'filename': source.source, 'page': source.page, 'excerpt': source.content} for source in sources]})
+                        return self.respond(200, {'answer': answer, 'overview_changed': self.path == '/chatbot/message' and any(event.kind == 'unanswered' for event in events), 'suggestions': suggestions, 'status': 'service_failure' if failed else ('answer' if sources else state.current_step), 'elapsed_ms': round((time.perf_counter()-started)*1000), 'language': state.language, 'unanswered': any(event.kind == 'unanswered' for event in events), 'sources': [{'id': source.number, 'filename': source.source, 'page': source.page, 'excerpt': source.content, **places.get(source.source_id, {})} for source in sources]})
                     finally: LOCK.release()
                 if self.path == '/source':
                     name = payload.get('filename')

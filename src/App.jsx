@@ -1,5 +1,5 @@
 import Services from './pages/Services'
-import BotWorkspace from './pages/BotWorkspace'
+import KnowledgeBase from './pages/KnowledgeBase'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Login from './pages/Login'
 import ForgotPassword from './pages/ForgotPassword'
@@ -88,12 +88,12 @@ function App() {
           }
         />
         <Route path="/services" element={<RoleGuard module="services"><Services /></RoleGuard>} />
-        <Route path="/chatbot-settings" element={<RoleGuard module="knowledgeBase"><Navigate to="/knowledge-base?view=chat" replace /></RoleGuard>} />
+        <Route path="/chatbot-settings" element={<RoleGuard module="knowledgeBase"><Navigate to="/knowledge-base?view=try" replace /></RoleGuard>} />
         <Route
           path="/knowledge-base"
           element={
             <RoleGuard module="knowledgeBase">
-              <BotWorkspace />
+              <KnowledgeBase />
             </RoleGuard>
           }
         />
