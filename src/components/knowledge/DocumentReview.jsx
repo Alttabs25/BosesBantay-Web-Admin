@@ -7,11 +7,15 @@ import { ReviewSkeleton } from './Skeletons'
 import { compareVersions, nextWaiting, openableVersions, progressOf, reviewItems } from '../../lib/knowledgeReview'
 import ConfirmDialog from '../ConfirmDialog'
 import SectionWork from './SectionWork'
-import { Menu, Progress, State, shortDate } from './parts'
+import { Menu, Progress, State, shortDate, Thumb } from './parts'
 
 const VERSION_STATE = { ready: ['ready', 'Not live'], published: ['live', 'Live'], superseded: ['archived', 'Older'] }
 // "Section 4. Barangay Clearance": the numbering is kept, but quieter than the name.
-const outlineName = heading => { const found = /^((?:section|article|chapter|rule|part)\s+[\w-]+[.:]?)\s+(.+)$/i.exec(heading || ''); return found ? <><small>{found[1].replace(/[.:]$/, '')}</small> {found[2]}</> : heading || 'Untitled section' }
+/** A numbered heading is split so the numbers line up in their own column. */
+function outlineName(heading) {
+  const found = /^(section|article|chapter|rule|part)\s+([\w-]+)[.:]?\s+(.+)$/i.exec(heading || '')
+  return found ? { label: `${found[1]} ${found[2]}`, number: found[2], title: found[3] } : { title: heading || 'Untitled section' }
+}
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 export default function DocumentReview({ doc, versionId, sectionId, canApprove, canAdd, reading, edits, setEdits, onGo, onBack, onTry, onUpload, onChanged }) {
@@ -192,13 +196,20 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
       : <div className="kb-review-body">
         <nav className="kb-outline" aria-label="Sections">
           {progress.total > 0 && <div className="kb-outline-head"><strong>Sections</strong><Progress {...progress} label="Sections checked" /></div>}
-          {canApprove && clean.length > 1 && <button type="button" className="kb-button kb-bulk" disabled={Boolean(busy)} onClick={() => setConfirm({ title: `Approve ${clean.length} sections?`, message: 'These have nothing flagged. Flagged sections stay for you to read.', label: 'Approve', danger: false, run: approveClean })}>{busy === 'several' ? 'Approving…' : `Approve ${clean.length} with nothing flagged`}</button>}
-          {unchecked > 0 && progress.done > 0 && <label className="kb-check"><input type="checkbox" checked={onlyWaiting} onChange={event => setOnlyWaiting(event.target.checked)} />Only what is left ({unchecked})</label>}
-          <ol ref={outline}>{listed.map((item, i) => <li key={item.id} style={{ '--i': i }}><button type="button" className={`is-${item.state} ${item.flagged ? 'is-flagged' : ''}`} aria-current={item === current ? 'step' : undefined} onClick={() => open(item.id)}>
-            <i aria-hidden="true">{item.state === 'done' && <Check size={12} strokeWidth={3} />}</i><span>{outlineName(item.section.heading)}{comparison?.changes[item.id] && <em>{comparison.changes[item.id].kind === 'new' ? 'New' : 'Changed'}</em>}</span>
-            <span className="kb-hidden">{item.state === 'done' ? ', checked' : item.state === 'todo' ? (item.flagged ? ', needs a closer look' : ', not checked') : ''}</span></button></li>)}</ol>
+          {progress.total > 0 && <div className="kb-filters" role="group" aria-label="Show"><Thumb at={onlyWaiting} />
+            <button type="button" aria-pressed={!onlyWaiting} onClick={() => setOnlyWaiting(false)}>All<span>{items.length}</span></button>
+            <button type="button" aria-pressed={onlyWaiting} disabled={!unchecked} onClick={() => setOnlyWaiting(true)}>To check<span>{unchecked}</span></button></div>}
+          <ol ref={outline}>{listed.map((item, i) => {
+            const { label, number, title } = outlineName(item.section.heading)
+            return <li key={item.id} style={{ '--i': i }}><button type="button" className={`is-${item.state} ${item.flagged ? 'is-flagged' : ''}`} aria-current={item === current ? 'step' : undefined} onClick={() => open(item.id)}>
+              <b aria-hidden="true">{number || '–'}</b>
+              <span>{label && <small className="kb-hidden">{label} </small>}{title}{comparison?.changes[item.id] && <em>{comparison.changes[item.id].kind === 'new' ? 'New' : 'Changed'}</em>}</span>
+              <i aria-hidden="true">{item.state === 'done' && <Check size={12} strokeWidth={3} />}</i>
+              <span className="kb-hidden">{item.state === 'done' ? ', checked' : item.state === 'todo' ? (item.flagged ? ', needs a closer look' : ', not checked') : ''}</span></button></li>
+          })}</ol>
           {comparison?.removed.length > 0 && <details className="kb-removed"><summary>Removed ({comparison.removed.length})</summary><ul>{comparison.removed.map((name, i) => <li key={i}>{name}</li>)}</ul></details>}
-          <select className="kb-outline-select" aria-label="Section" value={current.id} onChange={event => open(event.target.value)}>{items.map(item => <option key={item.id} value={item.id}>{item.state === 'done' ? '✓ ' : item.flagged ? '! ' : item.state === 'todo' ? '• ' : ''}{item.section.heading || 'Untitled section'}</option>)}</select>
+          <select className="kb-outline-select" aria-label="Section" value={current.id} onChange={event => open(event.target.value)}>{listed.map(item => <option key={item.id} value={item.id}>{item.state === 'done' ? '✓ ' : item.flagged ? '! ' : item.state === 'todo' ? '• ' : ''}{item.section.heading || 'Untitled section'}</option>)}</select>
+          {canApprove && clean.length > 1 && <div className="kb-outline-foot"><button type="button" className="kb-button kb-bulk" disabled={Boolean(busy)} onClick={() => setConfirm({ title: `Approve ${clean.length} sections?`, message: 'These have nothing flagged. Flagged sections stay for you to read.', label: 'Approve', danger: false, run: approveClean })}>{busy === 'several' ? 'Approving…' : `Approve ${clean.length} with nothing flagged`}</button></div>}
         </nav>
         <div className="kb-stage">
           <SectionWork key={`${current.id}:${comparison ? 'compared' : ''}`} change={comparison?.changes[current.id]} onAsk={!archived && (canAdd || version.status === 'published') ? text => onTry(version, text) : null} item={current} data={ready} canApprove={canApprove && !archived} edits={edits} onEdit={edit} onUse={use} onSkip={skip} busy={Boolean(busy)} errors={errors} headingRef={heading} />
