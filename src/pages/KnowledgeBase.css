@@ -432,8 +432,14 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 .kb .kb-places button { min-height:40px; padding:0 24px; border-radius:var(--radius); background:none; box-shadow:none; font-size:15px; font-weight:600; color:var(--soft); }
 .kb .kb-places button:hover { color:var(--ink); } .kb .kb-places button[aria-current] { background:none; color:#fff; }
 .kb .kb-places .kb-refreshing { position:absolute; }
-.kb-top-actions { display:flex; flex:1; align-items:center; justify-content:flex-end; gap:10px; min-width:0; }
-.kb .kb-top-actions .kb-search { flex:0 1 360px; margin:0; } .kb .kb-top-actions .kb-search input { min-height:48px; border-radius:var(--radius-l); background:var(--ice); }
+/* Two cards: where you are on the left, finding and adding on the right. */
+.kb .kb-top { align-items:stretch; padding:0; background:none; box-shadow:none; }
+.kb .kb-places, .kb-top-actions { padding:10px; border-radius:var(--radius-xl); background:var(--panel); box-shadow:var(--float); box-sizing:border-box; }
+.kb .kb-places .kb-thumb { top:10px; bottom:10px; }
+.kb .kb-places button { min-height:48px; background:var(--flat); } .kb .kb-places button[aria-current] { background:none; }
+.kb-top-actions:empty { display:none; }
+.kb-top-actions { display:flex; flex:0 1 auto; min-width:min(100%,560px); margin-left:auto; align-items:center; justify-content:flex-end; gap:10px; min-width:0; }
+.kb .kb-top-actions .kb-search { flex:1 1 140px; margin:0; } .kb .kb-top-actions .kb-search input { min-height:48px; border-radius:var(--radius-l); background:var(--ice); }
 .kb-top-actions .kb-button { flex:none; min-height:48px; padding:0 26px; border-radius:var(--radius-l); }
 /* The filters are the table's own tabs: plain words with a line under the chosen one. */
 .kb .kb-library { --bar:64px; }
@@ -442,7 +448,8 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 .kb .kb-library-bar .kb-filters button { flex:none; min-height:var(--bar); padding:0; border-radius:0; }
 .kb .kb-library-bar .kb-filters .kb-thumb { top:auto; bottom:0; height:3px; border-radius:3px 3px 0 0; background:var(--blue); box-shadow:none; }
 @media (max-width:639px) { .kb .kb-top { margin:14px 0; } }
-@media (max-width:520px) { .kb .kb-places { width:100%; grid-auto-columns:minmax(0,1fr); } .kb-top-actions { flex:none; flex-wrap:wrap; width:100%; } .kb .kb-top-actions .kb-search { flex:1 1 100%; } .kb-top-actions .kb-button { width:100%; } .kb-top-actions:empty { display:none; }
+@media (max-width:1100px) { .kb-top-actions { flex:1 1 0; min-width:300px; } .kb .kb-places { grid-auto-columns:auto; } .kb .kb-places button { padding:0 16px; } }
+@media (max-width:520px) { .kb .kb-places { width:100%; grid-auto-columns:minmax(0,1fr); } .kb-top-actions { flex:none; flex-wrap:wrap; min-width:0; width:100%; } .kb .kb-top-actions .kb-search { flex:1 1 100%; } .kb-top-actions .kb-button { width:100%; } .kb-top-actions:empty { display:none; }
   .kb .kb-library-bar .kb-filters { gap:18px; width:100%; justify-content:space-between; } }
 /* Motion. Only movement and fading, so long lists stay smooth to scroll. */
 @keyframes kb-forward { from { opacity:0; transform:translateX(26px); } }
