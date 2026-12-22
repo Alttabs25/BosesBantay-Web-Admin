@@ -4,7 +4,7 @@ const Bar = ({ w, h = 12 }) => <i className="kb-bone" style={{ width: w, height:
 export function ListSkeleton() {
   return <div className="kb-library" role="status" aria-label="Loading documents">
     <div className="kb-library-bar"><i className="kb-bone" style={{ width: 280, height: 40 }} /><i className="kb-bone kb-search" style={{ height: 40 }} /></div>
-    <ul className="kb-docs">{[46, 34, 52, 40].map(width => <li key={width}><div className="kb-doc"><span className="kb-doc-top"><Bar w={70} /><Bar w={76} /></span><Bar w={`${width + 20}%`} h={16} /><span className="kb-doc-facts">{[0, 1, 2, 3].map(i => <span key={i}><Bar w={44} /><Bar w={28} /></span>)}</span></div></li>)}</ul>
+    <table className="kb-table"><tbody>{[60, 45, 70, 52].map(width => <tr key={width} className="kb-doc"><th><Bar w={`${width}%`} h={16} /></th><td><Bar w={76} /></td><td><Bar w={20} /></td><td><Bar w={20} /></td><td><Bar w="80%" h={8} /></td><td><Bar w={84} /></td><td><Bar w={84} h={40} /></td></tr>)}</tbody></table>
   </div>
 }
 
