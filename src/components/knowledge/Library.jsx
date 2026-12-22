@@ -31,7 +31,7 @@ function Row({ doc, state, percent, order, onOpen }) {
   }
   const action = state.state === 'ready' ? 'Review' : 'Open'
   return <tr className="kb-doc" style={{ '--i': order }} onClick={() => onOpen(doc)} onPointerEnter={load}>
-    <th scope="row">{name}<span className="kb-doc-about">{about(version)}</span></th>
+    <th scope="row"><span className="kb-doc-name">{doc.title}</span><span className="kb-doc-about">{about(version)}{doc.is_sample && <small>Sample</small>}</span></th>
     <td data-label="Status"><State state={state.state}>{state.label}</State></td>
     <td data-label="Checked"><Checked title={doc.title} review={version?.review} group={state.group} /></td>
     <td data-label="Date" className="kb-mono">{dated(version)}</td>
