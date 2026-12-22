@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Search } from 'lucide-react'
+import { ArrowRight, Search } from 'lucide-react'
 import { documentState, openableVersions } from '../../lib/knowledgeReview'
 import { read } from '../../lib/kbStore'
 import { Progress, Reading, State, sameName, shortDate } from './parts'
@@ -10,7 +10,10 @@ const prefetch = version => { if (version) read('/kb/review', { version_id: vers
 const FILTERS = [['all', 'All'], ['review', 'To review'], ['live', 'Live'], ['archived', 'Archived']]
 let lastFilter = 'all' // kept while a document is open, so coming back shows the same list
 
-const COLUMNS = ['Document', 'Status', 'Pages', 'Version', 'Sections checked', 'Date']
+const COLUMNS = ['Document', 'Status', 'Checked', 'Date']
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+const about = version => [version?.page_count && plural(version.page_count, 'page'), version?.version_no && `Version ${version.version_no}`].filter(Boolean).join(' · ')
+const dated = version => shortDate(version?.published_at || version?.created_at)
 
 function Checked({ title, review, group }) {
   if (review === undefined && group !== 'archived') return <i className="kb-bone" style={{ width: 120, height: 10 }} aria-label="Counting" />
@@ -28,14 +31,27 @@ function Row({ doc, state, percent, onOpen }) {
   }
   const action = state.state === 'ready' ? 'Review' : 'Open'
   return <tr className="kb-doc" onClick={() => onOpen(doc)} onPointerEnter={load}>
-    <th scope="row">{name}</th>
+    <th scope="row">{name}<span className="kb-doc-about">{about(version)}</span></th>
     <td data-label="Status"><State state={state.state}>{state.label}</State></td>
-    <td data-label="Pages">{version?.page_count || '–'}</td>
-    <td data-label="Version">{version?.version_no || '–'}</td>
-    <td data-label="Sections checked"><Checked title={doc.title} review={version?.review} group={state.group} /></td>
-    <td data-label="Date">{shortDate(version?.published_at || version?.created_at)}</td>
-    <td className="kb-doc-action"><button type="button" className={`kb-button ${action === 'Review' ? 'is-outline' : ''}`} aria-label={`${action} ${doc.title}`} onFocus={load} onClick={event => { event.stopPropagation(); onOpen(doc) }}>{action}</button></td>
+    <td data-label="Checked"><Checked title={doc.title} review={version?.review} group={state.group} /></td>
+    <td data-label="Date" className="kb-mono">{dated(version)}</td>
+    <td className="kb-doc-action"><button type="button" className="kb-button is-go" aria-label={`${action} ${doc.title}`} onFocus={load} onClick={event => { event.stopPropagation(); onOpen(doc) }}>{action}<ArrowRight size={16} aria-hidden="true" /></button></td>
   </tr>
+}
+
+/** What is waiting for staff, beside the table. The first one is raised, with its action ready. */
+function NeedsYou({ rows, onOpen }) {
+  return <aside className="kb-panel kb-queue" aria-label="Needs you">
+    <h2>Needs you <span className="kb-badge">{rows.length}</span></h2>
+    <ul>{rows.map(({ doc, state: { state, label, version } }, i) => {
+      const review = version?.review
+      const body = <><span className="kb-queue-top"><State state={state}>{label}</State><span className="kb-mono">{dated(version)}</span></span>
+        <strong>{doc.title}</strong><span className="kb-doc-about">{review?.total ? `${review.done} of ${review.total} checked` : about(version)}</span></>
+      const action = state === 'ready' ? 'Review' : 'Open'
+      return <li key={doc.id}>{i === 0 ? <div className="kb-queue-card is-first">{body}<button type="button" className="kb-button is-primary" aria-label={`${action} ${doc.title}`} onClick={() => onOpen(doc)}>{action}</button></div>
+        : <button type="button" className="kb-queue-card" onClick={() => onOpen(doc)}>{body}</button>}</li>
+    })}</ul>
+  </aside>
 }
 
 export default function Library({ docs, reading, percent, canAdd, onOpen, onFile }) {
@@ -53,6 +69,7 @@ export default function Library({ docs, reading, percent, canAdd, onOpen, onFile
   const chosen = filter === 'archived' && !hasArchived ? 'all' : filter
   // Something being read stays in sight under every filter.
   const shown = [...groups.review.filter(row => row.state.state === 'processing' && !groups[chosen].includes(row)), ...groups[chosen]]
+  const needs = docs.map(doc => ({ doc, state: documentState(doc) })).filter(({ state }) => state.group === 'review' && state.state !== 'processing')
   const show = key => { lastFilter = key; setFilter(key) }
   // Until the document service lists the new version, show the chosen file here so the upload is never invisible.
   const pending = reading && !docs.some(doc => sameName(doc.title, reading) && documentState(doc).state === 'processing')
@@ -63,11 +80,12 @@ export default function Library({ docs, reading, percent, canAdd, onOpen, onFile
     onDragLeave: () => { if (over && --depth.current <= 0) { depth.current = 0; setOver(false) } },
     onDrop: event => { event.preventDefault(); depth.current = 0; setOver(false); onFile([...event.dataTransfer.files]) },
   } : {}
-  return <div className={`kb-library ${over ? 'is-over' : ''}`} {...drag}>
+  return <div className={`kb-library ${over ? 'is-over' : ''} ${needs.length ? 'has-queue' : ''}`} {...drag}>
+    <section className="kb-panel" aria-label="Documents">
     <div className="kb-library-bar">
       {docs.length > 0 && <>
         <div className="kb-filters" role="group" aria-label="Show">{FILTERS.filter(([key]) => key !== 'archived' || hasArchived).map(([key, label]) => <button type="button" key={key} aria-pressed={chosen === key} onClick={() => show(key)}>{label} <span>{groups[key].length}</span></button>)}</div>
-        <div className="kb-search"><Search size={17} aria-hidden="true" /><input type="search" value={query} placeholder="Search documents" aria-label="Search documents" onChange={event => setQuery(event.target.value)} /></div></>}
+        <div className="kb-search"><Search size={18} aria-hidden="true" /><input type="search" value={query} placeholder="Search documents" aria-label="Search documents" onChange={event => setQuery(event.target.value)} /></div></>}
       {canAdd && <><input ref={picker} type="file" accept=".pdf,.txt,application/pdf,text/plain" hidden onChange={event => { const files = [...event.target.files]; event.target.value = ''; onFile(files) }} />
         <button type="button" className="kb-button is-primary" disabled={Boolean(reading)} onClick={() => picker.current.click()}>Add document</button></>}
     </div>
@@ -80,6 +98,8 @@ export default function Library({ docs, reading, percent, canAdd, onOpen, onFile
     {docs.length === 0 && !pending && <div className="kb-empty"><strong>No documents yet</strong>{canAdd && <span>Drop a PDF or TXT file here</span>}</div>}
     {docs.length > 0 && shown.length === 0 && !pending && (wanted ? <div className="kb-empty"><strong>No match for “{query.trim()}”</strong><button type="button" className="kb-link" onClick={() => setQuery('')}>Clear search</button></div>
       : <div className="kb-empty"><strong>{chosen === 'review' ? 'Nothing to review' : chosen === 'live' ? 'Nothing is live yet' : 'No documents here'}</strong></div>)}
+    </section>
+    {needs.length > 0 && <NeedsYou rows={needs} onOpen={onOpen} />}
     {over && <div className="kb-drop" aria-hidden="true">Drop to add</div>}
   </div>
 }

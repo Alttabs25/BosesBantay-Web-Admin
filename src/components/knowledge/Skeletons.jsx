@@ -2,9 +2,9 @@
 const Bar = ({ w, h = 12 }) => <i className="kb-bone" style={{ width: w, height: h }} />
 
 export function ListSkeleton() {
-  return <div className="kb-library" role="status" aria-label="Loading documents">
+  return <div className="kb-library" role="status" aria-label="Loading documents"><div className="kb-panel">
     <div className="kb-library-bar"><i className="kb-bone" style={{ width: 280, height: 40 }} /><i className="kb-bone kb-search" style={{ height: 40 }} /></div>
-    <table className="kb-table"><tbody>{[60, 45, 70, 52].map(width => <tr key={width} className="kb-doc"><th><Bar w={`${width}%`} h={16} /></th><td><Bar w={76} /></td><td><Bar w={20} /></td><td><Bar w={20} /></td><td><Bar w="80%" h={8} /></td><td><Bar w={84} /></td><td><Bar w={84} h={40} /></td></tr>)}</tbody></table>
+    <table className="kb-table"><tbody>{[60, 45, 70, 52].map(width => <tr key={width} className="kb-doc"><th><Bar w={`${width}%`} h={16} /></th><td><Bar w={76} /></td><td><Bar w="80%" h={8} /></td><td><Bar w={84} /></td><td><Bar w={96} h={44} /></td></tr>)}</tbody></table></div>
   </div>
 }
 
