@@ -132,7 +132,7 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 .kb-file { padding:14px 16px; border-radius:var(--radius); background:var(--flat); color:var(--body); font-size:15px; overflow-wrap:anywhere; }
 
 /* One document: a bar, the list of sections, and the section being worked on. Each floats on its own. */
-.kb-review { display:flex; flex-direction:column; gap:16px; }
+.kb-review { display:flex; flex-direction:column; gap:16px; padding-top:20px; }
 .kb-review-head { display:flex; align-items:center; gap:16px; min-height:var(--bar); padding:12px var(--gutter); border-radius:var(--radius-xl); background:var(--panel); box-shadow:var(--float); box-sizing:border-box; }
 .kb-review-title { flex:1; min-width:0; display:flex; align-items:center; gap:6px 16px; flex-wrap:wrap; } .kb-review-title h2 { font-size:24px; overflow-wrap:anywhere; }
 .kb-review-title > div { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
@@ -172,7 +172,9 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 .kb-work-head { grid-column:1 / -1; display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:var(--head); padding:12px var(--gutter); border-bottom:1px solid var(--line); border-radius:var(--radius-xl) var(--radius-xl) 0 0; background:#fff; box-sizing:border-box; }
 .kb-work h3 { font-size:21px; }
 .kb-work-main { display:flex; flex-direction:column; gap:16px; min-width:0; padding:var(--gutter) 8px var(--gutter) var(--gutter); }
-.kb-source { min-width:0; padding:var(--gutter) var(--gutter) var(--gutter) 8px; }
+.kb-source { display:flex; flex-direction:column; gap:16px; min-width:0; padding:var(--gutter) var(--gutter) var(--gutter) 8px; }
+.kb-source > * { flex:none; }
+.kb .kb-col { margin-bottom:-6px; font-size:11.5px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--soft); }
 .kb-answer { --pad:20px; display:grid; gap:14px; flex:none; padding:0 var(--pad) 18px; border-radius:var(--radius-l); background:#fff; box-shadow:var(--raised); }
 .kb-answer > header { position:relative; display:flex; align-items:center; gap:12px; min-height:50px; margin:0 calc(var(--pad) * -1); padding:0 var(--pad); border-bottom:1px solid var(--line); border-radius:var(--radius-l) var(--radius-l) 0 0; background:#fff; }
 .kb-answer > header > div, .kb-source header > :last-child:not(h4) { margin-left:auto; } .kb-answer > header > div { display:flex; gap:22px; }
@@ -325,6 +327,7 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 @media (min-width:1181px) {
   .kb-work { container-type:size; overflow:auto; align-content:start; grid-template-rows:auto auto; }
   .kb-work-head { position:sticky; top:0; z-index:4; border-radius:var(--radius-xl) var(--radius-xl) 0 0; }
+  .kb-work::-webkit-scrollbar-track { margin-top:var(--head); }
   .kb-source { position:sticky; top:var(--head); align-self:start; max-height:calc(100cqh - var(--head)); overflow:auto; box-sizing:border-box; }
 }
 @media (max-width:1180px) {

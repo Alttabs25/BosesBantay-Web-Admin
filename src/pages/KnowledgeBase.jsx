@@ -97,12 +97,15 @@ export default function KnowledgeBase() {
   const back = () => { go({}); load() }
 
   return <div className="kb">
-    <nav className="kb-places" aria-label="Barangay Bot">
-      <Thumb at={trying} />
-      <button type="button" aria-current={trying ? undefined : 'page'} onClick={() => trying || docId ? back() : null}>Documents</button>
-      <button type="button" aria-current={trying ? 'page' : undefined} onClick={() => { if (!trying) go({ view: 'try', version: lastScope.current?.id }) }}>Try the bot</button>
-      {refreshing && docs && <span className="kb-refreshing" role="status" aria-label="Updating" />}
-    </nav>
+    {/* An open document has its own way back and its own Try the bot. */}
+    {(trying || !docId) && (
+      <nav className="kb-places" aria-label="Barangay Bot">
+        <Thumb at={trying} />
+        <button type="button" aria-current={trying ? undefined : 'page'} onClick={() => trying || docId ? back() : null}>Documents</button>
+        <button type="button" aria-current={trying ? 'page' : undefined} onClick={() => { if (!trying) go({ view: 'try', version: lastScope.current?.id }) }}>Try the bot</button>
+        {refreshing && docs && <span className="kb-refreshing" role="status" aria-label="Updating" />}
+      </nav>
+    )}
     {error && docs && <p className="kb-problem" role="alert">{error} <button type="button" className="kb-link" onClick={load}>Try again</button></p>}
     {!trying && (!docs ? (error ? <div className="kb-empty" role="alert"><strong>{error}</strong><button type="button" className="kb-button" onClick={load}>Try again</button></div> : docId ? <WorkspaceSkeleton /> : <ListSkeleton />)
       : doc ? <DocumentReview key={doc.id} doc={doc} versionId={params.get('v')} sectionId={params.get('s')} canApprove={canApprove} canAdd={canAdd} reading={reading} edits={edits} setEdits={setEdits}
