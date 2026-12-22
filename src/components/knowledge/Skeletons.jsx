@@ -27,7 +27,7 @@ export function ReviewSkeleton() {
 
 export function WorkspaceSkeleton() {
   return <div className="kb-review">
-    <div className="kb-review-head"><i className="kb-bone" style={{ width: 40, height: 40 }} /><div className="kb-review-title"><Bar w={260} h={18} /><Bar w={140} /></div></div>
+    <div className="kb-review-head"><i className="kb-bone" style={{ width: 40, height: 40 }} /><div className="kb-review-title"><Bar w={260} h={18} /><Bar w={180} /></div></div>
     <ReviewSkeleton />
   </div>
 }

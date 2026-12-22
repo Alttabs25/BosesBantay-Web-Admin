@@ -178,7 +178,11 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
       <button type="button" className="kb-icon-button" aria-label="Back to documents" title="Back to documents" onClick={onBack}><ArrowLeft size={20} /></button>
       <div className="kb-review-title"><h2>{doc.title}</h2>
         <div>{versions.length > 1 ? <select aria-label="Version" value={shown} onChange={event => onGo({ v: event.target.value, s: null })}>{versions.map(v => <option key={v.id} value={v.id}>Version {v.version_no}{v === live ? ' (live)' : ''}, {shortDate(v.published_at || v.created_at)}</option>)}</select>
-          : version && <span className="kb-quiet">Version {version.version_no}</span>}<State state={stateKey}>{stateLabel}</State></div></div>
+          : version && <span>Version {version.version_no}</span>}
+          {version?.page_count > 0 && <span>{plural(version.page_count, 'page')}</span>}
+          {(version?.published_at || version?.created_at) && <span>{shortDate(version.published_at || version.created_at)}</span>}</div></div>
+      <div className="kb-review-col is-status"><span>Status</span><div><State state={stateKey}>{stateLabel}</State></div></div>
+      <div className="kb-review-col is-checked"><span>Checked</span><div>{progress.total > 0 ? <Progress {...progress} label="Sections checked" /> : '–'}</div></div>
       <div className="kb-actions">
         {checking && ready && <span className="kb-refreshing is-inline" role="status" aria-label="Updating" />}
         {version && !archived && (canAdd || version.status === 'published') && <button type="button" className="kb-button" onClick={() => onTry(version)}>Try the bot</button>}
@@ -195,7 +199,7 @@ export default function DocumentReview({ doc, versionId, sectionId, canApprove, 
       : !current ? <div className="kb-empty"><strong>No sections found</strong></div>
       : <div className="kb-review-body">
         <nav className="kb-outline" aria-label="Sections">
-          {progress.total > 0 && <div className="kb-outline-head"><strong>Sections</strong><Progress {...progress} label="Sections checked" /></div>}
+          {progress.total > 0 && <div className="kb-outline-head"><strong>Sections</strong></div>}
           {progress.total > 0 && <div className="kb-filters" role="group" aria-label="Show"><Thumb at={onlyWaiting} />
             <button type="button" aria-pressed={!onlyWaiting} onClick={() => setOnlyWaiting(false)}>All<span>{items.length}</span></button>
             <button type="button" aria-pressed={onlyWaiting} disabled={!unchecked} onClick={() => setOnlyWaiting(true)}>To check<span>{unchecked}</span></button></div>}
