@@ -163,10 +163,25 @@ button.kb-queue-card:hover { background:#f6f9fe; }
 .kb-outline .is-todo i { border:2px solid #8ea3b5; } .kb-outline .is-done i { background:var(--green); color:#fff; } .kb-outline .is-done:not([aria-current]) { color:var(--soft); }
 .kb-outline .is-flagged i { border:0; background:var(--mark); } .kb-outline .is-flagged i::after { content:'!'; font-size:13px; font-weight:700; line-height:1; color:#fff; }
 .kb-outline .is-none { color:var(--soft); } .kb-outline .is-none i::after { content:''; width:6px; height:6px; border-radius:50%; background:#a8b4c6; }
+/* Quiet list: plain numbers, no rules between rows, and a mark only where there is something to say. */
+.kb-outline ol { border:0; margin-inline:-12px; }
+.kb-outline li + li { border:0; margin-top:2px; }
+.kb-outline ol button { grid-template-columns:22px minmax(0,1fr) 20px; gap:12px; min-height:48px; padding:8px 12px; border-radius:var(--radius); }
+.kb-outline ol b, .kb-outline ol button:hover b { justify-content:end; width:auto; height:auto; background:none; font-weight:500; color:var(--soft); }
+.kb-outline ol button[aria-current] b { background:none; font-weight:600; color:var(--blue); }
+.kb-outline .is-todo:not(.is-flagged) i { border:0; }
+.kb-outline .is-done i { background:none; color:var(--green); }
+.kb-outline .is-done i svg { width:16px; height:16px; }
+.kb .kb-outline .kb-filters { gap:20px; padding:0; border-radius:0; background:none; }
+.kb .kb-outline .kb-filters button { flex:none; padding:0; }
+.kb .kb-outline .kb-filters .kb-thumb { top:auto; bottom:0; height:2px; border-radius:2px; background:var(--blue); box-shadow:none; }
+.kb .kb-outline .kb-filters span, .kb .kb-outline .kb-filters button[aria-pressed=true] span { min-width:0; height:auto; margin-left:6px; padding:0; background:none; font-size:13px; font-weight:400; color:var(--soft); }
+.kb .kb-outline-foot .kb-button { border:0; background:none; box-shadow:none; color:var(--blue); }
+.kb .kb-outline-foot .kb-button:hover:not(:disabled) { background:var(--sky); }
 /* As tall as the Previous and Next bar beside it, so the two line up. */
 .kb-outline-foot { display:flex; align-items:center; flex:none; min-height:var(--bar); margin:auto calc(var(--gutter) * -1) calc(var(--gutter) * -1); padding:0 var(--gutter); border-top:1px solid var(--line); border-radius:0 0 var(--radius-xl) var(--radius-xl); background:#fff; box-sizing:border-box; }
 .kb-outline-foot .kb-button { width:100%; }
-.kb-outline:has(> .kb-outline-foot):not(:has(> .kb-removed)) ol { margin-bottom:-14px; border-bottom:0; }
+.kb-outline:has(> .kb-outline-foot):not(:has(> .kb-removed)) ol { margin-bottom:-8px; }
 .kb-outline em { display:inline-block; margin-left:8px; padding:1px 8px; border-radius:var(--radius); background:var(--flat); font-style:normal; font-size:12.5px; font-weight:600; color:var(--blue-dark); }
 .kb-removed { padding:0; font-size:14px; color:var(--soft); } .kb-removed summary { cursor:pointer; padding:4px 0; } .kb-removed li { padding:4px 0 4px 14px; }
 .kb-outline-select { display:none; }
