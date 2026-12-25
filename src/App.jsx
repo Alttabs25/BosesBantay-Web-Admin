@@ -1,5 +1,5 @@
 import Services from './pages/Services'
-import KnowledgeBase from './pages/KnowledgeBase'
+import BarangayBot from './pages/BarangayBot'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Login from './pages/Login'
 import ForgotPassword from './pages/ForgotPassword'
@@ -88,15 +88,16 @@ function App() {
           }
         />
         <Route path="/services" element={<RoleGuard module="services"><Services /></RoleGuard>} />
-        <Route path="/chatbot-settings" element={<RoleGuard module="knowledgeBase"><Navigate to="/knowledge-base?view=try" replace /></RoleGuard>} />
+        <Route path="/chatbot-settings" element={<Navigate to="/knowledge-base" replace />} />
         <Route
           path="/knowledge-base"
           element={
             <RoleGuard module="knowledgeBase">
-              <KnowledgeBase />
+              <BarangayBot />
             </RoleGuard>
           }
         />
+        <Route path="/barangay-bot-v2" element={<Navigate to="/knowledge-base" replace />} />
         <Route path="/knowledge-base-v2" element={<Navigate to="/knowledge-base" replace />} />
         <Route
           path="/directory"

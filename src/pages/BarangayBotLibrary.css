@@ -1,0 +1,21 @@
+.bb-lib-layout { display:flex; gap:16px; align-items:flex-start; max-width:1400px; margin:auto; }
+.bb-lib-layout > .bb-app-chat { flex:1; min-width:0; margin:0; }
+.bb-lib-library { width:280px; flex-shrink:0; background:white; border:1px solid #e1e7f0; border-radius:12px; padding:16px; color:#0b0f19; }
+.bb-lib-library h3 { font-size:14px; font-weight:600; color:#14244b; margin-bottom:12px; }
+.bb-lib-upload { display:flex; align-items:center; justify-content:center; gap:6px; padding:10px; border:1px dashed #9bb1da; border-radius:10px; color:#021c84; font-size:13px; font-weight:600; cursor:pointer; }
+.bb-lib-upload:hover { background:#dce5f7; }
+.bb-lib-library ul { list-style:none; margin:12px 0 0; padding:0; }
+.bb-lib-library li { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 0; border-bottom:1px solid #edf1f6; font-size:13px; overflow-wrap:anywhere; }
+.bb-lib-library li button { background:none; border:0; color:#6b7280; cursor:pointer; flex-shrink:0; }
+.bb-lib-library li button:hover { color:#9a3c35; }
+.bb-lib-library li span { flex:1; min-width:0; }
+.bb-lib-library li small { display:block; font-size:11px; color:#6b7280; }
+.bb-lib-library li .bb-lib-approve { color:#021c84; font-size:12px; font-weight:600; }
+.bb-lib-library li .bb-lib-approve:hover { color:#14244b; text-decoration:underline; }
+.bb-lib-status { font-size:12px; line-height:18px; color:#374151; margin-top:10px; }
+.bb-lib-note { font-size:11px; line-height:17px; color:#6b7280; margin-top:16px; }
+.bb-reply-text ul, .bb-reply-text ol { margin:0 0 12px; padding-left:22px; font-size:15px; line-height:25px; }
+.bb-reply-text li { margin:2px 0; }
+.bb-reply-text .bb-lib-source { font-size:12px; color:#64748b; }
+.bb-lib-layout .bb-bot-message { gap:0; }
+@media(max-width:900px) { .bb-lib-layout { flex-direction:column; } .bb-lib-library { width:100%; } }

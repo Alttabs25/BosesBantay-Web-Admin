@@ -1,17 +1,10 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-const keyFolder = fileURLToPath(new URL('./services/document-admin/.private/', import.meta.url))
-mkdirSync(keyFolder, { recursive: true })
-const keyPath = keyFolder + '/local-proxy.key'
-try { writeFileSync(keyPath, randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 }) } catch (error) { if (error.code !== 'EEXIST') throw error }
-const proxyKey = readFileSync(keyPath, 'utf8').trim()
 
 // Local development only: read the public Supabase settings from the shared
 // Boses Bantay .env (Downloads\BOSES BANTAY\.env, or BOSES_BANTAY_ENV_FILE).
@@ -32,7 +25,7 @@ export default defineConfig({
     name: 'local-document-access',
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
-        if (!request.url?.startsWith('/api/document-admin')) return next()
+        if (!request.url?.startsWith('/api/barangay-bot')) return next()
         const local = ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(request.socket.remoteAddress)
         const origin = request.headers.origin
         const sameOrigin = !origin || origin === `http://${request.headers.host}` || origin === `https://${request.headers.host}`
@@ -48,14 +41,8 @@ export default defineConfig({
   server: {
     open: true,
     proxy: {
-      '/api/document-admin': {
-        target: 'http://127.0.0.1:8766', changeOrigin: false,
-        rewrite: path => path.replace(/^\/api\/document-admin/, ''),
-        timeout: 960000, proxyTimeout: 960000,
-        configure(proxy) {
-          proxy.on('proxyReq', proxyRequest => { proxyRequest.setHeader('X-Document-Local-Key', proxyKey) })
-        },
-      },
+      // The Barangay Bot service that the Services App runs on this computer.
+      '/api/barangay-bot': { target: 'http://127.0.0.1:8765', changeOrigin: false, rewrite: path => path.replace(/^\/api\/barangay-bot/, ''), timeout: 960000, proxyTimeout: 960000 },
     },
   },
 })
