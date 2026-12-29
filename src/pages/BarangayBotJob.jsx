@@ -33,7 +33,7 @@ export function JobLine({ job, onOpen, onClose }) {
   return <div className={`bb-job-line bb-theme ${job.state}`}>
     <Sign state={job.state} /><div role="status"><strong>{job.title}</strong><span>{job.name}</span></div>
     {job.state === 'busy' && <Passed from={job.from} />}
-    <button type="button" className="bb-btn small" onClick={onOpen}>View</button>
+    {onOpen && <button type="button" className="bb-btn small" onClick={onOpen}>View</button>}
     {job.state !== 'busy' && <button type="button" className="bb-round" onClick={onClose} aria-label="Close" title="Close"><X size={16} /></button>}
     {job.state === 'busy' && <Bar count={job.count} />}
   </div>

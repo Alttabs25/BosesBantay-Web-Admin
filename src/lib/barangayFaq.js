@@ -7,7 +7,7 @@ const OLD = 180 * 864e5 // an answer nobody compared with its document for half 
 
 /** All entries in their order. null while the database does not have the FAQ yet. */
 export async function readFaqs() {
-  const { data, error } = await supabase.from('bot_fixes').select('id,topic,question,answer,approved,problem,status,history,changed_at,faq_order,faq_hidden,faq_draft,faq_doc,checked_at')
+  const { data, error } = await supabase.from('bot_fixes').select('id,topic,question,answer,bad_answer,approved,problem,status,history,changed_at,faq_order,faq_hidden,faq_draft,faq_doc,checked_at')
     .eq('barangay', BARANGAY).eq('faq', true).neq('status', 'right').order('faq_order').order('id').limit(500)
   if (['PGRST204', 'PGRST205', '42P01', '42703'].includes(error?.code)) return null
   if (error) throw new Error('The database did not accept this request. Please sign in again.')
@@ -27,13 +27,30 @@ export async function saveFaq(step, ...values) {
   return data
 }
 
+/** The documents an answer rests on: the one chosen in the FAQ, else those the wrong answer named. None once staff published it without one. Same rule as the bot. */
+export function documentsOf(row) {
+  if (row.faq_doc) return [row.faq_doc]
+  if (row.checked_at) return []
+  return [...(row.bad_answer ?? '').matchAll(/(?:^|\n)(?:Source|Pinagmulan): ([^\n]*)/g)].flatMap(line => [...line[1].matchAll(/[^,;]+?\.(?:pdf|txt|md)\b/gi)].map(name => name[0].trim()))
+}
+
+/** 'removed' or 'changed' when a document behind an approved answer is not the one staff last saw. The bot does not use such an answer. */
+export function documentState(row, files) {
+  if (!row.approved || !files) return ''
+  const seen = (row.history ?? []).filter(note => /approved/i.test(note.did)).map(note => new Date(note.at).getTime())
+  if (row.checked_at) seen.push(new Date(row.checked_at).getTime())
+  const checked = seen.length ? Math.max(...seen) : new Date(row.changed_at).getTime(), used = documentsOf(row)
+  if (used.some(name => !files.some(file => file.name === name && file.status !== 'stopped'))) return 'removed'
+  if (files.kept?.includes(row.id)) return '' // only lines about something else changed, so the bot still uses it
+  return used.some(name => new Date(files.find(file => file.name === name).changed ?? 0).getTime() > checked) ? 'changed' : ''
+}
+
 /** Why an answer residents get should be compared with its document again. Empty when it is fine. files: the documents, with when each one was last changed. */
 export function outOfDate(faq, files, now = Date.now()) {
   if (!faq.approved) return ''
-  const checked = new Date(faq.checked_at ?? 0).getTime(), file = faq.faq_doc && files?.find(item => item.name === faq.faq_doc)
-  if (faq.faq_doc && files && !file) return 'Its document was removed.'
-  if (file?.changed && new Date(file.changed).getTime() > checked) return 'Its document changed after the last check.'
-  return now - checked > OLD ? 'It was not checked for six months.' : ''
+  const state = documentState(faq, files)
+  if (state) return state === 'removed' ? 'Its document was removed.' : 'Its document changed after the last check.'
+  return now - new Date(faq.checked_at ?? 0).getTime() > OLD ? 'It was not checked for six months.' : ''
 }
 
 const plain = text => text.replace(/\n+(?:Source|Pinagmulan): [^\n]*\s*$/, '').replaceAll('**', '').trim()

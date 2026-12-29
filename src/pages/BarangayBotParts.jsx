@@ -1,6 +1,6 @@
 import { plainAnswer } from '../lib/fixAnswer'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { CircleHelp, FileText } from 'lucide-react'
+import { CircleHelp, FileText, Lock } from 'lucide-react'
 
 /* Presentational pieces of the Barangay Bot page. They hold no data and make no requests. */
 
@@ -266,7 +266,7 @@ const MARKS = [
   ['loop', 'Moves while the bot is online. Grey when it is offline'],
 ]
 /** The "?" button and its list of marks. It closes with Escape, or by choosing anything outside it. */
-export function Guide() {
+export function Guide({ days, children }) {
   const [open, setOpen] = useState(false)
   const root = useRef(null)
   useEffect(() => {
@@ -279,7 +279,8 @@ export function Guide() {
   return <div className="bb-guide" ref={root}>
     <button type="button" className={`bb-round${open ? ' on' : ' bb-tip'}`} aria-label="What the marks mean" data-tip="What the marks mean" aria-expanded={open} onClick={() => setOpen(!open)}><CircleHelp size={17} aria-hidden="true" /></button>
     {open && <div className="bb-guide-list" role="region" aria-label="What the marks mean"><h3>What the marks mean</h3>
-      <ul>{MARKS.map(([kind, text]) => <li key={kind}><span aria-hidden="true"><i className={`mark ${kind}`} /></span>{text}</li>)}</ul></div>}
+      <ul>{MARKS.map(([kind, text]) => <li key={kind}><span aria-hidden="true"><i className={`mark ${kind}`} /></span>{text}</li>)}</ul>
+      <p className="bb-privacy"><Lock size={14} aria-hidden="true" />Questions are saved without names, contact numbers or addresses, and deleted after {days} days.</p>{children}</div>}
   </div>
 }
 
