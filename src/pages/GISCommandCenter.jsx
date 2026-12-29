@@ -715,7 +715,7 @@ export default function GISCommandCenter() {
                 role="tab"
                 aria-selected={view === 'pins'}
                 onClick={() => setView('pins')}
-                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all duration-150 cursor-pointer ${
+                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-all duration-150 cursor-pointer ${
                   view === 'pins' ? 'bg-bb-blue text-white shadow-xs' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
                 }`}
               >
@@ -725,7 +725,7 @@ export default function GISCommandCenter() {
                 role="tab"
                 aria-selected={view === 'heatmap'}
                 onClick={() => setView('heatmap')}
-                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all duration-150 cursor-pointer ${
+                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-all duration-150 cursor-pointer ${
                   view === 'heatmap' ? 'bg-bb-blue text-white shadow-xs' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
                 }`}
               >
@@ -736,7 +736,7 @@ export default function GISCommandCenter() {
                   role="tab"
                   aria-selected={view === 'pending'}
                   onClick={() => setView('pending')}
-                  className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all duration-150 cursor-pointer ${
+                  className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-all duration-150 cursor-pointer ${
                     view === 'pending' ? 'bg-bb-blue text-white shadow-xs' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
                   }`}
                 >
@@ -755,7 +755,7 @@ export default function GISCommandCenter() {
             onClick={() => view === 'heatmap' ? setHeatFiltersOpen(open => !open) : setFiltersOpen(open => !open)}
             aria-expanded={view === 'heatmap' ? heatFiltersOpen : filtersOpen}
             aria-controls={view === 'heatmap' ? 'gis-overview-filters' : 'gis-filters'}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:border-bb-blue/50 hover:bg-blue-50 hover:text-bb-blue"
+            className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:border-bb-blue/50 hover:bg-blue-50 hover:text-bb-blue"
           >
             <SlidersHorizontal size={16} /> Filters{view === 'heatmap' ? ((heatSeverities.length + heatTypes.length + Number(dateRange !== DATE_RANGES[0]) + Number(interval !== TIME_INTERVALS[0]) + Number(Boolean(incidentQuery))) > 0 ? ` (${heatSeverities.length + heatTypes.length + Number(dateRange !== DATE_RANGES[0]) + Number(interval !== TIME_INTERVALS[0]) + Number(Boolean(incidentQuery))})` : '') : activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
           </button>
@@ -765,7 +765,7 @@ export default function GISCommandCenter() {
           {mode === 'view' && canCreate && (
           <button
             onClick={startCreate}
-            className="flex items-center gap-1.5 rounded-lg bg-bb-blue px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-bb-blue-dark"
+            className="flex items-center gap-1.5 rounded-full bg-bb-blue px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-bb-blue-dark"
           >
             <Plus size={16} />
             Map incident
@@ -1029,7 +1029,7 @@ export default function GISCommandCenter() {
                     </select>
                   </label>
                   <p className="mt-2 text-xs leading-relaxed text-amber-900">Review the report and location first. Confirmation records this severity and moves the incident to Investigating.</p>
-                  <button type="button" onClick={() => requestConfirmIncident(selectedIncident)} className="mt-3 w-full rounded-lg bg-bb-blue px-3 py-2.5 text-sm font-semibold text-white hover:bg-bb-blue-dark">Confirm incident</button>
+                  <button type="button" onClick={() => requestConfirmIncident(selectedIncident)} className="mt-3 w-full rounded-full bg-bb-blue px-3 py-2.5 text-sm font-semibold text-white hover:bg-bb-blue-dark">Confirm incident</button>
                 </div>
               )}
               {hasValidCoordinates(selectedIncident)
@@ -1045,8 +1045,8 @@ export default function GISCommandCenter() {
               {((view === 'pending' && canApprove) || (view !== 'pending' && canUpdate)) && <div className="gis-detail-actions mt-3 flex flex-wrap gap-2 border-t border-blue-100 pt-3">
                 {view === 'pending' ? (
                   canApprove && <>
-                    <button type="button" disabled={!hasValidCoordinates(selectedIncident)} onClick={() => requestApprove(selectedIncident)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">Approve location</button>
-                    <button type="button" onClick={() => requestReject(selectedIncident)} className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Reject location</button>
+                    <button type="button" disabled={!hasValidCoordinates(selectedIncident)} onClick={() => requestApprove(selectedIncident)} className="rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">Approve location</button>
+                    <button type="button" onClick={() => requestReject(selectedIncident)} className="rounded-full border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Reject location</button>
                   </>
                 ) : (
                   <>
@@ -1123,7 +1123,7 @@ export default function GISCommandCenter() {
                   <button
                     type="button"
                     onClick={runAddressSearch}
-                    className="flex shrink-0 items-center justify-center rounded-lg bg-gray-100 px-3 text-gray-600 hover:bg-gray-200"
+                    className="flex shrink-0 items-center justify-center rounded-full bg-gray-100 px-3 text-gray-600 hover:bg-gray-200"
                   >
                     {searching ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
                   </button>
@@ -1250,7 +1250,7 @@ export default function GISCommandCenter() {
                 <button
                   type="submit"
                   disabled={draft.lat == null || isSaving}
-                  className="flex-1 flex items-center justify-center gap-1.5 rounded-lg bg-bb-blue hover:bg-bb-blue-dark py-2 text-sm font-semibold text-white shadow-sm hover:shadow transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                  className="flex-1 flex items-center justify-center gap-1.5 rounded-full bg-bb-blue hover:bg-bb-blue-dark py-2 text-sm font-semibold text-white transition-all disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                 >
                   {isSaving ? (
                     <>
@@ -1265,7 +1265,7 @@ export default function GISCommandCenter() {
                   type="button"
                   onClick={cancelForm}
                   disabled={isSaving}
-                  className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 shadow-xs transition-all active:scale-[0.98] disabled:opacity-40 cursor-pointer"
+                  className="rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-all disabled:opacity-40 cursor-pointer"
                 >
                   Kanselahin
                 </button>

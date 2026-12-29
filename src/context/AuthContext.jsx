@@ -416,14 +416,15 @@ export function AuthProvider({ children }) {
     if (!can(user?.role, 'userAccounts', 'delete')) return { success: false, error: 'Unauthorized account deletion.' }
     // Delete profile in public schema. 
     // In production, cascade/trigger can handle full auth.users deletion or deactivation.
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('users')
       .delete()
       .eq('id', accountId)
+      .select('id')
 
-    if (!error) {
-      setAccounts((prev) => prev.filter((a) => a.id !== accountId))
-    }
+    if (error || !data?.length) return { success: false, error: 'Hindi natanggal ang account. Maaaring may mga record pa itong konektado o kulang ang pahintulot.' }
+    setAccounts((prev) => prev.filter((a) => a.id !== accountId))
+    return { success: true }
   }
 
   const updateAdminAccountRole = async (accountId, newRole) => {

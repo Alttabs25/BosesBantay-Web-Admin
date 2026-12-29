@@ -61,6 +61,8 @@ function friendlyError(error) {
   return message || 'An unexpected error occurred. Please try again.'
 }
 
+const ENGLISH = { ask: 'Close without saving?', go: 'Close', stay: 'Keep working' }
+
 export default function ComputersPanel() {
   const [nodes, setNodes] = useState([])
   const [config, setConfig] = useState(null)
@@ -232,7 +234,7 @@ export default function ComputersPanel() {
               <button key={id} type="button" role="tab" id={`hosts-tab-${id}`} aria-selected={tab === id} aria-controls={`hosts-panel-${id}`} tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>{label}</button>
             ))}
           </div>
-          <button type="button" onClick={() => setAddOpen(true)} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-bb-blue px-3 py-2 text-sm font-semibold text-white hover:bg-bb-blue-dark"><Plus size={16} aria-hidden="true" /> Add computer</button>
+          <button type="button" onClick={() => setAddOpen(true)} className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-bb-blue px-3 py-2 text-sm font-semibold text-white hover:bg-bb-blue-dark"><Plus size={16} aria-hidden="true" /> Add computer</button>
         </div>
       </div>
 
@@ -344,7 +346,7 @@ export default function ComputersPanel() {
         </article>
       </section>
 
-      <Modal open={editing} onClose={stopEditing} title="Edit gateway address" maxWidth="max-w-md">
+      <Modal open={editing} onClose={stopEditing} words={ENGLISH} closeLabel="Close" title="Edit gateway address" maxWidth="max-w-md">
         <form onSubmit={saveGateway}>
           <label htmlFor="gateway-url" className="hosts-label">Public gateway address</label>
           <input id="gateway-url" autoFocus value={gatewayDraft} onChange={(event) => setGatewayDraft(event.target.value)} placeholder="https://name.ngrok-free.dev" className="hosts-input" aria-invalid={Boolean(addressProblem)} aria-describedby="gateway-help" />
@@ -357,7 +359,7 @@ export default function ComputersPanel() {
         </form>
       </Modal>
 
-      <Modal open={Boolean(rename)} onClose={stopRename} title="Rename computer" maxWidth="max-w-md">
+      <Modal open={Boolean(rename)} onClose={stopRename} words={ENGLISH} closeLabel="Close" title="Rename computer" maxWidth="max-w-md">
         {rename && (
           <form onSubmit={saveName}>
             <label htmlFor="node-rename" className="hosts-label">Computer name</label>
@@ -371,7 +373,7 @@ export default function ComputersPanel() {
         )}
       </Modal>
 
-      <Modal open={addOpen} onClose={closeAdd} title={issued ? 'Enrollment code' : 'Add a host computer'} maxWidth="max-w-md">
+      <Modal open={addOpen} onClose={closeAdd} words={ENGLISH} closeLabel="Close" title={issued ? 'Enrollment code' : 'Add a host computer'} maxWidth="max-w-md">
         {!issued ? (
           <form onSubmit={createCode}>
             <label htmlFor="node-name" className="hosts-label">Computer name</label>

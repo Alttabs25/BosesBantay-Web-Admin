@@ -22,6 +22,7 @@ import Modal from '../components/Modal'
 import ConfirmDialog from '../components/ConfirmDialog'
 import Pill from '../components/Pill'
 import { ROLES } from '../config/permissions'
+import { useSaving } from '../hooks/useSaving'
 
 export default function EmergencyDirectory() {
   const { user } = useAuth()
@@ -33,6 +34,7 @@ export default function EmergencyDirectory() {
     addAuditEntry
   } = useData()
   const { showToast } = useToast()
+  const [saving, once] = useSaving()
 
   // Role Checks
   const isCaptain = user?.role === ROLES.CAPTAIN
@@ -142,7 +144,7 @@ export default function EmergencyDirectory() {
         {isAdmin && (
           <button
             onClick={handleOpenAdd}
-            className="flex items-center gap-2 rounded-lg bg-gradient-to-b from-bb-blue to-bb-blue/90 border border-bb-blue/10 shadow-sm hover:shadow hover:from-bb-blue-dark hover:to-bb-blue-dark px-4 py-2.5 text-sm font-semibold text-white transition-all active:scale-[0.98]"
+            className="flex items-center gap-2 rounded-full bg-bb-blue hover:bg-bb-blue-dark px-4 py-2.5 text-sm font-semibold text-white transition-colors"
           >
             <Plus size={16} />
             Magdagdag ng Contact
@@ -207,7 +209,7 @@ export default function EmergencyDirectory() {
         title={editingContact ? 'I-edit ang Contact' : 'Magdagdag ng Emergency Contact'}
         maxWidth="max-w-3xl"
       >
-        <form onSubmit={handleSubmit} className="emergency-contact-form">
+        <form onSubmit={once(handleSubmit)} className="emergency-contact-form">
           <div className="emergency-form-columns">
             <section className="emergency-form-section">
               <div className="emergency-form-heading"><span><Building2 size={18} /></span><div><h4>Contact identity</h4><p>Ahensya o desk na makikita sa directory.</p></div></div>
@@ -222,7 +224,7 @@ export default function EmergencyDirectory() {
               <div className="emergency-form-note"><Info size={17} /><p>{formData.isActive ? 'Kasalukuyang published ang contact na ito. Ang pagbabago ay agad na lalabas sa directory.' : 'Mase-save ito bilang draft hanggang i-authorize at i-publish ng Punong Barangay.'}</p></div>
             </section>
           </div>
-          <footer className="emergency-form-footer"><button type="button" className="emergency-form-cancel" onClick={() => setIsModalOpen(false)}>Kanselahin</button><button type="submit" className="emergency-form-submit">{editingContact ? <Save size={17} /> : <Plus size={17} />}{editingContact ? 'I-save ang Pagbabago' : 'Idagdag sa Directory'}</button></footer>
+          <footer className="emergency-form-footer"><button type="button" className="emergency-form-cancel" onClick={() => setIsModalOpen(false)}>Kanselahin</button><button type="submit" disabled={saving} className="emergency-form-submit">{editingContact ? <Save size={17} /> : <Plus size={17} />}{editingContact ? 'I-save ang Pagbabago' : 'Idagdag sa Directory'}</button></footer>
         </form>
       </Modal>
 
@@ -270,7 +272,7 @@ function ContactCard({
           <div className="flex gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
             <button
               onClick={() => onEdit(contact)}
-              className="rounded-md p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-700 transition-colors"
+              className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-700 transition-colors"
               title="I-edit"
             >
               <Pencil size={14} />
@@ -302,7 +304,7 @@ function ContactCard({
           {isCaptain && (
             <button
               onClick={() => onTogglePublish(contact)}
-              className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold shadow-xs border transition-all active:scale-95 ${
+              className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold border transition-all ${
                 contact.isActive
                   ? 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
                   : 'bg-green-50 text-green-700 border-green-200 hover:bg-green-100'

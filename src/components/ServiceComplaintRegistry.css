@@ -61,7 +61,7 @@
 .service-card-person p { font-weight: 500; }
 .service-card-open { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 .service-card-photos { font-size: 10px; line-height: 18px; color: #8793a5; }
-.service-card-view { display: inline-flex; align-items: center; gap: 4px; padding: 7px 9px; border-radius: 7px; background: #f0f5fc; font-size: 12px; line-height: 18px; color: #244ca1; font-weight: 600; }
+.service-card-view { display: inline-flex; align-items: center; gap: 4px; padding: 7px 9px; border-radius: 999px; background: #f0f5fc; font-size: 12px; line-height: 18px; color: #244ca1; font-weight: 600; }
 @media (max-width: 600px) { .service-list-card { padding: 16px 16px 0; } .service-card-footer { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; } .service-card-open { grid-column: 1 / -1; justify-content: space-between; } }
 
 /* Readable complaint cards with large, predictable targets. */
@@ -79,7 +79,7 @@
 .service-card-person p, .service-card-date time { margin-top: 5px; font-size: 15px; line-height: 25px; color: #26374f; }
 .service-card-open { grid-column: 1 / -1; justify-content: space-between; gap: 12px; margin-top: 2px; }
 .service-card-photos { font-size: 13px; line-height: 22px; color: #526178; }
-.service-card-view { min-height: 46px; justify-content: center; gap: 8px; padding: 10px 16px; border: 1px solid #a5bcdf; border-radius: 9px; background: #eaf1fc; font-size: 14px; line-height: 23px; color: #20477e; }
+.service-card-view { min-height: 46px; justify-content: center; gap: 8px; padding: 10px 16px; border: 1px solid #a5bcdf; border-radius: 999px; background: #eaf1fc; font-size: 14px; line-height: 23px; color: #20477e; }
 .service-list-card:hover { background: #f8fbff; border-color: #799bc9; }
 .service-list-card:hover .service-card-view { background: #dce9fb; }
 .complaint-registry-heading h2 { font-size: 18px; line-height: 27px; }
@@ -207,3 +207,4 @@
 .service-list-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .service-list-title h2 { font-size: 16px; line-height: 25px; }
 .service-list-title > span { padding: 2px 8px; border-radius: 6px; background: #f0f3f7; color: #64748b; font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.service-card-view { width:fit-content; margin-left:auto; }

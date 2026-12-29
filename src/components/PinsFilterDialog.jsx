@@ -18,7 +18,7 @@ export default function PinsFilterDialog({ open, onClose, severity, onSeverity, 
     event.preventDefault()
   }
   return <Modal open={open} onClose={onClose} title="Filter pins" maxWidth="max-w-2xl">
-    <div id="gis-filters" className="gis-workspace gis-filter-popup" role="dialog" aria-modal="true" aria-label="Filter pins"><div className="gis-analysis-panel"><div id="gis-overview-filters"><div className="gis-analysis-controls">
+    <div id="gis-filters" className="gis-workspace gis-filter-popup"><div className="gis-analysis-panel"><div id="gis-overview-filters"><div className="gis-analysis-controls">
       <div className="gis-date-filter"><label><span>Date range</span><select value={dateRange} onChange={event => onDateRange(event.target.value)}>{dateRanges.map((range,index) => <option key={range} value={range}>{['All dates','Last 7 days','Last 30 days'][index]}</option>)}</select></label><label className="gis-pins-time"><span>Time of day</span><select value={interval} onChange={event => onInterval(event.target.value)}>{TIME_INTERVALS.map(time => <option key={time}>{time}</option>)}</select></label></div>
       <fieldset className="gis-multi-filter gis-severity-picker"><legend><span>Severity</span></legend>{PIN_SEVERITY_FILTERS.map(level => {
         const matches = candidates.filter(i => matchesSeverity(i, level) && (classification === ALL_CLASSIFICATIONS || i.classification === classification)).length

@@ -129,7 +129,7 @@ export default function AdminLayout() {
       </div>
 
       {/* Session Timeout Warning Modal */}
-      <Modal open={showWarning} onClose={() => {}} title="Session Limit Warning" maxWidth="max-w-md">
+      <Modal open={showWarning} onClose={extendSession} title="Session Limit Warning" maxWidth="max-w-md">
         <div className="flex flex-col items-center p-2 text-center">
           <div className="relative mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-amber-50 text-amber-500 animate-pulse">
             <Clock size={32} />
@@ -155,13 +155,13 @@ export default function AdminLayout() {
           <div className="mt-4 flex w-full gap-3">
             <button
               onClick={extendSession}
-              className="flex-1 rounded-lg bg-gradient-to-b from-bb-blue to-bb-blue/90 border border-bb-blue/10 shadow-sm hover:shadow hover:from-bb-blue-dark hover:to-bb-blue-dark py-2.5 text-sm font-semibold text-white transition-all active:scale-[0.98]"
+              className="flex-1 rounded-full bg-bb-blue hover:bg-bb-blue-dark py-2.5 text-sm font-semibold text-white transition-colors"
             >
               Manatiling Naka-log in
             </button>
             <button
               onClick={handleAutoLogout}
-              className="rounded-lg bg-gradient-to-b from-gray-200 to-gray-300/80 border border-gray-200/20 shadow-sm hover:shadow hover:from-gray-300 hover:to-gray-400 px-4 py-2.5 text-sm font-semibold text-gray-700 transition-all active:scale-[0.98]"
+              className="rounded-full border border-slate-200 bg-white hover:bg-blue-50 px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors"
             >
               Mag-log out
             </button>

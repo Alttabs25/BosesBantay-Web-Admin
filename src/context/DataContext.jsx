@@ -1026,19 +1026,23 @@ export function DataProvider({ children }) {
           .in('role_name', roleLookupNames(patch.role))
           .limit(1)
           .maybeSingle()
-        if (roleObj) {
-          updateFields.role_id = roleObj.role_id
-        }
+        if (!roleObj) throw new Error('The role was not found.')
+        updateFields.role_id = roleObj.role_id
       }
 
-      await supabase
+      if (!Object.keys(updateFields).length) return { success: false, error: 'Hindi pa ito nase-save ng database, kaya walang nabago.' }
+      const { data, error } = await supabase
         .from('users')
         .update(updateFields)
         .eq('id', id)
+        .select('id')
+      if (error || !data?.length) throw error || new Error('No account was changed.')
 
       fetchData()
+      return { success: true }
     } catch (err) {
       console.error('Error updating user:', err)
+      return { success: false }
     }
   }
 
@@ -1078,13 +1082,17 @@ export function DataProvider({ children }) {
   const removeUser = async (id) => {
     try {
       assertCan('userAccounts', 'delete')
-      await supabase
+      const { data, error } = await supabase
         .from('users')
         .delete()
         .eq('id', id)
+        .select('id')
+      if (error || !data?.length) throw error || new Error('No account was removed.')
       fetchData()
+      return { success: true }
     } catch (err) {
       console.error('Error removing user:', err)
+      return { success: false, error: 'Hindi natanggal ang account. Maaaring may mga record pa itong konektado o kulang ang pahintulot.' }
     }
   }
 
@@ -1095,15 +1103,22 @@ export function DataProvider({ children }) {
       const first_name = parts[0] || ''
       const last_name = parts.slice(1).join(' ') || ''
 
-      await supabase
+      // A name can belong to more than one person, so nobody is suspended unless it is clear who is meant.
+      const { data: found, error: readError } = await supabase.from('users').select('id').eq('first_name', first_name).eq('last_name', last_name).limit(2)
+      if (readError) throw readError
+      if (found.length !== 1) return { success: false, error: found.length ? 'May higit sa isang account na may ganitong pangalan. Suspendihin ito sa User Accounts.' : 'Walang nahanap na account na may ganitong pangalan.' }
+      const { data, error } = await supabase
         .from('users')
         .update({ approval_status: 'Suspended' })
-        .eq('first_name', first_name)
-        .eq('last_name', last_name)
+        .eq('id', found[0].id)
+        .select('id')
+      if (error || !data?.length) throw error || new Error('No account was changed.')
 
       fetchData()
+      return { success: true }
     } catch (err) {
       console.error('Error suspending user:', err)
+      return { success: false, error: 'Hindi na-suspend ang account.' }
     }
   }
 
@@ -2004,8 +2019,10 @@ export function DataProvider({ children }) {
           location: existingIncident.location,
         }, { action: `Na-apruba ang pin ${ref} para sa pampublikong mapa`, eventType: 'approve', color: 'green', before: { map_status: existingIncident.mapStatus || 'Pending', published: false }, after: { map_status: 'Approved', published: true } })
       }
+      throw new Error('Wala pang lokasyon ang insidente. Ilagay muna ito sa mapa bago aprubahan.')
     } catch (err) {
       console.error('Error updating incident map status:', err)
+      throw err // the page reports it, instead of saying it was saved
     }
   }
 
@@ -2014,8 +2031,7 @@ export function DataProvider({ children }) {
       assertCan('gis', 'delete')
       const existing = blotterReports.find(b => b.id === ref || b.ref === ref) || incidents.find(i => i.ref === ref || i.id === ref)
       if (existing && existing.status !== 'Sinuri' && existing.status !== 'Under Review') {
-        console.warn(`Hindi maaaring burahin ang opisyal na blotter record ${ref}.`)
-        return
+        throw new Error(`Hindi maaaring burahin ang opisyal na blotter record ${ref}.`)
       }
 
       const { data: pb } = await supabase
@@ -2042,6 +2058,7 @@ export function DataProvider({ children }) {
       return { success: true }
     } catch (err) {
       console.error('Error deleting incident:', err)
+      throw err
     }
   }
 

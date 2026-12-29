@@ -196,7 +196,7 @@ export default function ReportEvidenceGallery({ paths = EMPTY_PATHS, reportId, c
 
       {activePhoto && createPortal(
         <div
-          className="fixed inset-0 z-[200] flex flex-col bg-gray-950/95"
+          className="fixed inset-0 z-[9999] flex flex-col bg-gray-950/95"
           role="dialog"
           aria-modal="true"
           aria-label={`Larawan ${activeIndex + 1} ng ${photos.length}`}

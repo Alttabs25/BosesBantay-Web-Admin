@@ -1,7 +1,7 @@
 .shared-filter-trigger {
   display: inline-flex; align-items: center; justify-content: center;
   min-height: 42px; padding: 9px 14px; border: 1px solid #d6dfe9;
-  border-radius: 8px; background: white; color: #344a63; font-size: 14px;
+  border-radius:999px; background: white; color: #344a63; font-size: 14px;
   font-weight: 600; cursor: pointer;
 }
 .shared-filter-trigger:hover { background: #f5f8fc; border-color: #afc4da; }
@@ -34,8 +34,8 @@
 }
 .shared-filter-reset { color: #64748b; background: transparent; border: 0; }
 .shared-filter-reset:hover { background: #f3f6fa; color: #33465d; }
-.shared-filter-view { background: #215c95; color: white; margin-left: auto; min-width: 145px; }
-.shared-filter-view:hover { background: #194d7e; }
+.shared-filter-view { background: var(--color-bb-blue); color: white; margin-left: auto; min-width: 145px; }
+.shared-filter-view:hover { background: var(--color-bb-blue-dark); }
 .shared-filter-popup :focus-visible,.shared-filter-trigger:focus-visible { outline: 2px solid #538bc5; outline-offset: 2px; }
 .shared-filter-fields .report-custom-dates { grid-column: 1/-1; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media(max-width:639px) {
@@ -72,7 +72,7 @@
  .shared-filter-fields > .blotter-filter-layout { grid-template-columns: minmax(0,1fr); }
  .blotter-filter-scope { padding: 20px 0 0; border-left: 0; border-top: 1px solid #e7edf4; }
 }
-.shared-filter-popup footer .shared-filter-reset { display: inline-flex; align-items: center; justify-content: center; min-width: 88px; min-height: 44px; padding: 10px 16px; background: #f0f4f9; border: 1px solid #c6d3e2; color: #344a63; border-radius: 8px; font-weight: 600; }
+.shared-filter-popup footer .shared-filter-reset { display: inline-flex; align-items: center; justify-content: center; min-width: 88px; min-height: 44px; padding: 10px 16px; background: #f0f4f9; border: 1px solid #c6d3e2; color: #344a63; border-radius:999px; font-weight: 600; }
 .shared-filter-popup footer .shared-filter-reset:hover { background: #e4ecf6; border-color: #a7bdd5; color: #215c95; }
 .shared-filter-trigger { gap:8px; }
 .shared-filter-trigger[data-active] { background:#edf4fd; border-color:#9bb9d7; color:#215c95; }

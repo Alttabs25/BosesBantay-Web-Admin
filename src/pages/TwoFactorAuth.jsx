@@ -287,7 +287,7 @@ export default function TwoFactorAuth() {
             <button
               type="submit"
               disabled={loading || code.some((val) => val === '')}
-              className="w-full rounded-lg bg-gradient-to-b from-bb-navy to-bb-navy/90 border border-bb-navy/10 shadow-sm py-3 font-semibold text-sm hover:from-bb-blue-dark hover:to-bb-blue-dark transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
+              className="w-full rounded-full bg-bb-navy hover:bg-bb-blue-dark py-3 font-semibold text-sm transition-colors disabled:opacity-50 disabled:pointer-events-none"
             >
               {loading ? 'Pina-process...' : 'I-verify at Magpatuloy'}
             </button>

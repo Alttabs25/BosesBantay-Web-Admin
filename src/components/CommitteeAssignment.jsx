@@ -29,6 +29,6 @@ export default function CommitteeAssignment({ report }) {
       <option value="">Unassigned</option>
       {(committees || []).map(committee => <option key={committee.committee_id} value={committee.committee_id}>{committee.committee_id} — {committee.committee_name}</option>)}
     </select>
-    <button type="button" disabled={saving || unchanged} onClick={save} className="mt-2 w-full rounded-lg bg-bb-blue px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">{saving ? 'Saving…' : 'Save committee'}</button>
+    <button type="button" disabled={saving || unchanged} onClick={save} className="mt-2 w-full rounded-full bg-bb-blue px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">{saving ? 'Saving…' : 'Save committee'}</button>
   </section>
 }

@@ -194,7 +194,7 @@ export default function BlotterMapModal({ open, onClose, report, onSave, correct
               type="button"
               onClick={handleSearchAddress}
               disabled={isSearching || !addressQuery.trim()}
-              className="flex items-center gap-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-2 text-sm font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+              className="flex items-center gap-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-2 text-sm font-semibold transition-colors disabled:opacity-50 cursor-pointer"
             >
               {isSearching ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
               Hanapin
@@ -286,7 +286,7 @@ export default function BlotterMapModal({ open, onClose, report, onSave, correct
         </div>
 
         {addressWarning && <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{addressWarning}</p>}
-        {correction && <div><label className="block text-xs font-semibold text-slate-600">Reason for correction<textarea required maxLength={1000} rows={2} value={reason} onChange={event => { setReason(event.target.value); setReviewing(false) }} className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" placeholder="Briefly explain why the pin needs to be corrected." /></label><div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Quick-fill correction reasons">{['Pin does not match the address.', 'Pin is on the wrong street.', 'Exact location confirmed with the resident.'].map(value => <button type="button" key={value} onClick={() => { setReason(value); setReviewing(false) }} aria-pressed={reason === value} className={`rounded-lg border px-2.5 py-2 text-[11px] font-medium ${reason === value ? 'border-blue-300 bg-blue-50 text-bb-blue' : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-blue-50'}`}>{value}</button>)}</div></div>}
+        {correction && <div><label className="block text-xs font-semibold text-slate-600">Reason for correction<textarea required maxLength={1000} rows={2} value={reason} onChange={event => { setReason(event.target.value); setReviewing(false) }} className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" placeholder="Briefly explain why the pin needs to be corrected." /></label><div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Quick-fill correction reasons">{['Pin does not match the address.', 'Pin is on the wrong street.', 'Exact location confirmed with the resident.'].map(value => <button type="button" key={value} onClick={() => { setReason(value); setReviewing(false) }} aria-pressed={reason === value} className={`rounded-full border px-2.5 py-2 text-[11px] font-medium ${reason === value ? 'border-blue-300 bg-blue-50 text-bb-blue' : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-blue-50'}`}>{value}</button>)}</div></div>}
 
         {correction && reviewing && <div role="status" className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-slate-700"><p className="font-semibold">Kumpirmahin ang bagong lokasyon</p><p className="mt-1">{location}</p><p className="mt-1 text-xs tabular-nums">{lat?.toFixed(6)}, {lng?.toFixed(6)}</p><p className="mt-2 text-xs">Mase-save ang bagong pin, dahilan, at staff na nagkumpirma.</p></div>}
         {/* Footer Actions */}
@@ -295,14 +295,14 @@ export default function BlotterMapModal({ open, onClose, report, onSave, correct
             type="button"
             onClick={onClose}
             disabled={isSaving}
-            className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 shadow-xs transition-all cursor-pointer disabled:opacity-50"
+            className="rounded-full border border-gray-300 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-all cursor-pointer disabled:opacity-50"
           >
             Kanselahin
           </button>
           <button
             type="submit"
             disabled={isSaving || isGeocoding || lat == null || lng == null || (correction && !reason.trim())}
-            className="flex items-center gap-1.5 rounded-lg bg-bb-blue hover:bg-bb-blue-dark px-5 py-2 text-xs font-semibold text-white shadow-xs hover:shadow transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="flex items-center gap-1.5 rounded-full bg-bb-blue hover:bg-bb-blue-dark px-5 py-2 text-xs font-semibold text-white transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             {isSaving ? <Loader2 size={14} className="animate-spin" /> : <MapPin size={14} />}
             <span>{correction ? reviewing ? 'Confirm and save' : 'Review location' : 'I-save ang Lokasyon'}</span>

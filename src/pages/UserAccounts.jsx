@@ -36,6 +36,7 @@ import {
   ASSIGNABLE_MODULE_ROLES,
   roleDisplayName,
 } from '../config/permissions'
+import { useSaving } from '../hooks/useSaving'
 
 const PORTAL_ROLES = [
   ROLES.SECRETARY,
@@ -55,6 +56,7 @@ const ADMIN_ROLE_FILTERS = [
   { value: ROLES.LUPON, label: 'Lupon Member', activeClass: 'bg-amber-600 text-white shadow-sm' },
   { value: ROLES.ADMIN, label: 'System Admin', activeClass: 'bg-purple-600 text-white shadow-sm' },
 ]
+
 
 function matchesRoleFilter(accountRole, filterVal) {
   if (filterVal === 'All') return true
@@ -191,6 +193,8 @@ function maskId(id) {
   return id.replace(/[^-\s]/g, '*')
 }
 
+const NOT_SAVED = 'Hindi na-save ang pagbabago. Subukan muli.'
+
 export default function UserAccounts() {
   const {
     user,
@@ -207,6 +211,7 @@ export default function UserAccounts() {
   const { showToast } = useToast()
 
   const [copiedId, setCopiedId] = useState(null)
+  const [saving, once] = useSaving()
 
   const handleCopyId = (id) => {
     navigator.clipboard.writeText(id)
@@ -312,6 +317,14 @@ export default function UserAccounts() {
     }
   }, [openMenuId])
 
+  // Escape closes the menu, the same as every pop-up.
+  useEffect(() => {
+    if (!openMenuId) return
+    const onKey = (event) => { if (event.key === 'Escape') setOpenMenuId(null) }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [openMenuId])
+
   useEffect(() => {
     if (!openMenuId) return
 
@@ -329,7 +342,7 @@ export default function UserAccounts() {
   const pendingStatusUser = users.find((u) => u.id === pendingStatusActionId) ?? null
   const pendingStatusActionMeta = pendingStatusUser ? ACTION_BY_STATUS[pendingStatusUser.status] : null
 
-  function applyAction(id) {
+  async function applyAction(id) {
     const target = users.find((u) => u.id === id)
     const action = target && ACTION_BY_STATUS[target.status]
     if (!action) return
@@ -340,26 +353,28 @@ export default function UserAccounts() {
       patch.barangayIdStatus = 'pb_authorized'
     }
 
-    updateUser(id, patch)
+    const saved = await updateUser(id, patch)
+    if (!saved?.success) { showToast(saved?.error || NOT_SAVED, 'error'); return false }
     const colorByNext = { Active: 'green', Suspended: 'orange', Deactivated: 'red' }
     addAuditEntry(`${action.label} User ID ${target.id}`, { color: colorByNext[action.next], targetTable: 'users', targetKey: target.id, before: { status: target.status, role: target.role, verification: target.barangayIdStatus }, after: patch })
     showToast(action.toast ?? 'Na-update ang account.')
+    return true
   }
 
-  function confirmStatusAction() {
+  async function confirmStatusAction() {
     if (!pendingStatusActionId) return
-    applyAction(pendingStatusActionId)
+    if (await applyAction(pendingStatusActionId)) setViewingId(null)
     setPendingStatusActionId(null)
-    setViewingId(null)
   }
 
-  function updateBarangayIdStatus(targetUser, newStatus) {
+  async function updateBarangayIdStatus(targetUser, newStatus) {
     const patch = { barangayIdStatus: newStatus }
     if (newStatus === 'pb_authorized') {
       patch.status = 'Active'
       patch.verified = 'Verified'
     }
-    updateUser(targetUser.id, patch)
+    const saved = await updateUser(targetUser.id, patch)
+    if (!saved?.success) { showToast(saved?.error || NOT_SAVED, 'error'); return }
     const targetName = targetUser.name || targetUser.fullName || `${targetUser.firstName || ''} ${targetUser.lastName || ''}`.trim()
     const statusLabel = BARANGAY_ID_STATUS_BADGE[newStatus]?.label || newStatus
     addAuditEntry(`In-update ang Barangay ID Status ni ${targetName} sa "${statusLabel}"`, {
@@ -384,12 +399,12 @@ export default function UserAccounts() {
     setPendingRoleAssignment({ targetUser, role: roleChoice })
   }
 
-  function confirmRoleAssignment() {
+  async function confirmRoleAssignment() {
     if (!pendingRoleAssignment) return
     const { targetUser, role } = pendingRoleAssignment
     const userName = targetUser.name || targetUser.fullName
     if (ROLES_REQUIRING_PB_APPROVAL.includes(role)) {
-      updateUser(targetUser.id, {
+      const saved = await updateUser(targetUser.id, {
         pendingRoleRequest: {
           requestedRole: role,
           requestedBy: user.name,
@@ -400,10 +415,12 @@ export default function UserAccounts() {
           }),
         },
       })
+      if (!saved?.success) { showToast(saved?.error || NOT_SAVED, 'error'); setPendingRoleAssignment(null); return }
       addAuditEntry(`Humiling ng tungkuling ${role} para kay ${userName}`, { color: 'orange', targetTable: 'users', targetKey: targetUser.id, before: { role: targetUser.role }, after: { requested_role: role, request_status: 'pending' } })
       showToast(`Naisumite ang kahilingan na gawing ${role} si ${userName} — naghihintay ng PB approval.`)
     } else {
-      updateUser(targetUser.id, { role, status: 'Active' })
+      const saved = await updateUser(targetUser.id, { role, status: 'Active' })
+      if (!saved?.success) { showToast(saved?.error || NOT_SAVED, 'error'); setPendingRoleAssignment(null); return }
       addAuditEntry(`Nag-assign ng tungkuling ${role} kay ${userName}`, { color: 'blue', targetTable: 'users', targetKey: targetUser.id, before: { role: targetUser.role, status: targetUser.status }, after: { role, status: 'Active' } })
       showToast(`Na-assign si ${userName} bilang ${role}.`)
     }
@@ -416,30 +433,33 @@ export default function UserAccounts() {
     setPendingRoleDecision({ targetUser, decision })
   }
 
-  function confirmRoleDecision() {
+  async function confirmRoleDecision() {
     if (!pendingRoleDecision) return
     const { targetUser, decision } = pendingRoleDecision
     const userName = targetUser.name || targetUser.fullName
     if (decision === 'approve') {
       const requestedRole = targetUser.pendingRoleRequest.requestedRole
-      updateUser(targetUser.id, {
+      const saved = await updateUser(targetUser.id, {
         role: requestedRole,
         status: 'Active',
         pendingRoleRequest: null,
       })
+      if (!saved?.success) { showToast(saved?.error || NOT_SAVED, 'error'); setPendingRoleDecision(null); return }
       addAuditEntry(`Inaprubahan ang tungkuling ${requestedRole} para kay ${userName}`, { color: 'green', targetTable: 'users', targetKey: targetUser.id, before: { role: targetUser.role, pending_role: requestedRole }, after: { role: requestedRole, pending_role: null } })
       showToast(`Na-approve: si ${userName} ngayon ay ${requestedRole}.`)
     } else {
-      updateUser(targetUser.id, { pendingRoleRequest: null })
+      const saved = await updateUser(targetUser.id, { pendingRoleRequest: null })
+      if (!saved?.success) { showToast(saved?.error || NOT_SAVED, 'error'); setPendingRoleDecision(null); return }
       addAuditEntry(`Tinanggihan ang kahilingan sa tungkulin ni ${userName}`, { color: 'red', targetTable: 'users', targetKey: targetUser.id, before: { pending_role: targetUser.pendingRoleRequest?.requestedRole }, after: { pending_role: null, decision: 'rejected' } })
       showToast(`Tinanggihan ang kahilingan para kay ${userName}.`, 'error')
     }
     setPendingRoleDecision(null)
   }
 
-  function confirmDelete() {
+  async function confirmDelete() {
     const target = users.find((u) => u.id === pendingDeleteId)
-    removeUser(pendingDeleteId)
+    const removed = await removeUser(pendingDeleteId)
+    if (!removed?.success) { showToast(removed?.error || 'Hindi natanggal ang account. Subukan muli.', 'error'); return }
     addAuditEntry(`Tinanggal ang account ni ${target?.name || target?.fullName || pendingDeleteId}`, { color: 'red', targetTable: 'users', targetKey: pendingDeleteId, before: target ? { status: target.status, role: target.role } : null, after: null })
     showToast(`Tinanggal ang account ni ${target?.name || target?.fullName || ''}.`)
   }
@@ -581,7 +601,8 @@ export default function UserAccounts() {
   async function confirmDeleteAdminAccount() {
     const account = accounts.find((a) => a.id === pendingAdminDeleteId)
     if (!account) return
-    await deleteAdminAccount(account.id)
+    const removed = await deleteAdminAccount(account.id)
+    if (!removed?.success) { showToast(removed?.error || 'Hindi natanggal ang account. Subukan muli.', 'error'); return }
     addAuditEntry(`Tinanggal ang admin portal account ni ${account.name}`, { color: 'red', targetTable: 'users', targetKey: account.id, before: { role: account.role, status: account.status }, after: null })
     showToast(`Tinanggal ang admin account ni ${account.name}.`)
   }
@@ -600,8 +621,8 @@ export default function UserAccounts() {
     )
     showToast(
       enabled
-        ? `Na-on ang "${moduleLabel}" para sa ${role}.`
-        : `Na-off ang "${moduleLabel}" para sa ${role}.`,
+        ? `Na-on ang "${moduleLabel}" para sa ${role}, hanggang i-reload ang page.`
+        : `Na-off ang "${moduleLabel}" para sa ${role}, hanggang i-reload ang page.`,
     )
   }
 
@@ -719,14 +740,14 @@ export default function UserAccounts() {
                 <div className="flex gap-2">
                   <button
                     onClick={() => requestRoleDecision(u, 'approve')}
-                    className="flex items-center gap-1 rounded-lg bg-gradient-to-b from-green-600 to-green-700/90 border border-green-600/10 shadow-xs hover:shadow-sm px-3 py-1.5 text-xs font-semibold text-white hover:from-green-700 hover:to-green-800 transition-all"
+                    className="flex items-center gap-1 rounded-full bg-green-600 hover:bg-green-700 px-3 py-1.5 text-xs font-semibold text-white transition-colors"
                   >
                     <Check size={12} />
                     Aprubahan
                   </button>
                   <button
                     onClick={() => requestRoleDecision(u, 'reject')}
-                    className="flex items-center gap-1 rounded-lg bg-gradient-to-b from-gray-400 to-gray-500/90 border border-gray-400/10 shadow-xs hover:shadow-sm px-3 py-1.5 text-xs font-semibold text-white hover:from-gray-500 hover:to-gray-600 transition-all"
+                    className="flex items-center gap-1 rounded-full border border-slate-200 bg-white hover:bg-blue-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors"
                   >
                     <XIcon size={12} />
                     Tanggihan
@@ -844,7 +865,7 @@ export default function UserAccounts() {
                               e.stopPropagation()
                               setOpenMenuId(openMenuId === u.id ? null : u.id)
                             }}
-                            className="inline-flex items-center justify-center rounded-lg p-1.5 text-gray-500 hover:bg-gray-150 transition-colors focus:outline-none"
+                            className="inline-flex items-center justify-center rounded-full p-2 text-gray-500 hover:bg-gray-100 transition-colors focus:outline-none"
                             title="Higit pang Aksyon"
                           >
                             <MoreVertical size={16} />
@@ -859,7 +880,7 @@ export default function UserAccounts() {
                                   setOpenMenuId(null)
                                 }}
                               />
-                              <div id={`dropdown-menu-${u.id}`} className={`absolute right-4 w-52 rounded-lg border border-gray-200 bg-white py-1 shadow-lg z-30 text-left ${
+                              <div id={`dropdown-menu-${u.id}`} className={`absolute right-4 w-56 overflow-hidden rounded-2xl border border-gray-200 bg-white py-1.5 shadow-lg z-30 text-left ${
                                 openUpward ? 'bottom-8 mb-1' : 'top-10 mt-1'
                               }`}>
                                 <button
@@ -867,7 +888,7 @@ export default function UserAccounts() {
                                     setOpenMenuId(null)
                                     openProfile(u.id)
                                   }}
-                                  className="flex w-full items-center gap-2 px-4 py-2 text-[11px] font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
+                                  className="flex w-full items-center gap-2 px-4 py-2.5 text-[13px] font-medium text-gray-700 hover:bg-gray-50 transition-colors"
                                 >
                                   <Eye size={13} className="text-gray-400 shrink-0" />
                                   View Profile
@@ -881,7 +902,7 @@ export default function UserAccounts() {
                                       setOpenMenuId(null)
                                       setPendingStatusActionId(u.id)
                                     }}
-                                    className={`flex w-full items-center gap-2 px-4 py-2 text-[11px] font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                                    className={`flex w-full items-center gap-2 px-4 py-2.5 text-[13px] font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                                       action.label === 'Approve' || action.label === 'I-reactivate' 
                                         ? 'text-green-600 hover:bg-green-50/50' 
                                         : 'text-orange-600 hover:bg-orange-50/50'
@@ -898,7 +919,7 @@ export default function UserAccounts() {
                                       setOpenMenuId(null)
                                       setPendingDeleteId(u.id)
                                     }}
-                                    className="flex w-full items-center gap-2 border-t border-gray-100 px-4 py-2 text-[11px] font-semibold text-red-600 hover:bg-red-50 transition-colors"
+                                    className="flex w-full items-center gap-2 border-t border-gray-100 px-4 py-2.5 text-[13px] font-medium text-red-600 hover:bg-red-50 transition-colors"
                                   >
                                     <Trash2 size={13} className="text-red-500 shrink-0" />
                                     Burahin ang Account
@@ -1014,7 +1035,7 @@ export default function UserAccounts() {
                               e.stopPropagation()
                               setOpenMenuId(openMenuId === a.id ? null : a.id)
                             }}
-                            className="inline-flex items-center justify-center rounded-lg p-1.5 text-gray-500 hover:bg-gray-150 transition-colors focus:outline-none"
+                            className="inline-flex items-center justify-center rounded-full p-2 text-gray-500 hover:bg-gray-100 transition-colors focus:outline-none"
                             title="Higit pang Aksyon"
                           >
                             <MoreVertical size={16} />
@@ -1029,7 +1050,7 @@ export default function UserAccounts() {
                                   setOpenMenuId(null)
                                 }}
                               />
-                              <div id={`dropdown-menu-${a.id}`} className={`absolute right-4 w-52 rounded-lg border border-gray-200 bg-white py-1 shadow-lg z-30 text-left ${
+                              <div id={`dropdown-menu-${a.id}`} className={`absolute right-4 w-56 overflow-hidden rounded-2xl border border-gray-200 bg-white py-1.5 shadow-lg z-30 text-left ${
                                 openUpward ? 'bottom-8 mb-1' : 'top-10 mt-1'
                               }`}>
                                 {isAdmin && (
@@ -1042,7 +1063,7 @@ export default function UserAccounts() {
                                     }}
                                     disabled={a.id === user.id}
                                     title={a.id === user.id ? 'Hindi mo maaaring palitan ang sarili mong tungkulin.' : undefined}
-                                    className="flex w-full items-center gap-2 px-4 py-2 text-[11px] font-semibold text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                    className="flex w-full items-center gap-2 px-4 py-2.5 text-[13px] font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                                   >
                                     <ShieldCheck size={13} className="text-bb-blue shrink-0" />
                                     Palitan ang Tungkulin
@@ -1053,7 +1074,7 @@ export default function UserAccounts() {
                                     setOpenMenuId(null)
                                     setPendingResetId(a.id)
                                   }}
-                                  className={`flex w-full items-center gap-2 px-4 py-2 text-[11px] font-semibold text-gray-700 hover:bg-gray-50 transition-colors ${isAdmin ? 'border-t border-gray-100' : ''}`}
+                                  className={`flex w-full items-center gap-2 px-4 py-2.5 text-[13px] font-medium text-gray-700 hover:bg-gray-50 transition-colors ${isAdmin ? 'border-t border-gray-100' : ''}`}
                                 >
                                   <KeyRound size={13} className="text-orange-500 shrink-0" />
                                   I-reset ang Password
@@ -1064,7 +1085,7 @@ export default function UserAccounts() {
                                     setPendingAdminDeleteId(a.id)
                                   }}
                                   disabled={a.id === user.id}
-                                  className="flex w-full items-center gap-2 border-t border-gray-100 px-4 py-2 text-[11px] font-semibold text-red-600 hover:bg-red-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                  className="flex w-full items-center gap-2 border-t border-gray-100 px-4 py-2.5 text-[13px] font-medium text-red-600 hover:bg-red-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
                                   <Trash2 size={13} className="text-red-500 shrink-0" />
                                   Burahin ang Admin
@@ -1222,7 +1243,7 @@ export default function UserAccounts() {
                   {(isSecretary || isAdmin) && (viewingUser.barangayIdStatus === 'unverified' || viewingUser.barangayIdStatus === 'Pending') && (
                     <button
                       onClick={() => updateBarangayIdStatus(viewingUser, 'secretary_verified')}
-                      className="rounded-lg bg-gradient-to-b from-orange-500 to-orange-600/90 border border-orange-500/10 shadow-xs hover:shadow-sm px-3 py-1 text-xs font-semibold text-white hover:from-orange-600 hover:to-orange-700 transition-all"
+                      className="rounded-full bg-orange-600 hover:bg-orange-700 px-3 py-1 text-xs font-semibold text-white transition-colors"
                     >
                       I-verify bilang Sekretarya
                     </button>
@@ -1230,7 +1251,7 @@ export default function UserAccounts() {
                   {(isCaptain || isAdmin) && viewingUser.barangayIdStatus === 'secretary_verified' && (
                     <button
                       onClick={() => updateBarangayIdStatus(viewingUser, 'pb_authorized')}
-                      className="rounded-lg bg-gradient-to-b from-green-600 to-green-700/90 border border-green-600/10 shadow-xs hover:shadow-sm px-3 py-1 text-xs font-semibold text-white hover:from-green-700 hover:to-green-800 transition-all"
+                      className="rounded-full bg-green-600 hover:bg-green-700 px-3 py-1 text-xs font-semibold text-white transition-colors"
                     >
                       I-awtorisa (Punong Barangay)
                     </button>
@@ -1281,7 +1302,7 @@ export default function UserAccounts() {
                     </select>
                     <button
                       onClick={() => requestRoleAssignment(viewingUser)}
-                      className="shrink-0 rounded-lg bg-bb-navy px-4 py-2 text-sm font-semibold text-white hover:bg-bb-blue-dark"
+                      className="shrink-0 rounded-full bg-bb-navy px-4 py-2 text-sm font-semibold text-white hover:bg-bb-blue-dark"
                     >
                       I-assign
                     </button>
@@ -1308,7 +1329,7 @@ export default function UserAccounts() {
                       : undefined
                   }
                   onClick={() => setPendingStatusActionId(viewingUser.id)}
-                  className={`rounded-lg border border-black/5 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:shadow-sm transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:brightness-100 disabled:active:scale-100 ${
+                  className={`rounded-full border border-black/5 px-4 py-2 text-sm font-semibold text-white transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:brightness-100 disabled:active:scale-100 ${
                     ACTION_BY_STATUS[viewingUser.status].className
                   }`}
                 >
@@ -1322,7 +1343,7 @@ export default function UserAccounts() {
 
       {/* MODAL: Add New Resident */}
       <Modal open={addingAccount} onClose={() => setAddingAccount(false)} title="Magdagdag ng Resident Account" maxWidth="max-w-3xl">
-        <form onSubmit={submitNewAccount} className="account-create-form">
+        <form onSubmit={once(submitNewAccount)} className="account-create-form">
           <div className="account-create-columns">
             <section className="account-create-section">
               <div className="account-create-section-heading"><span><Users size={18} /></span><div><h4>Resident identity</h4><p>Pangalan at pangunahing contact information.</p></div></div>
@@ -1341,7 +1362,7 @@ export default function UserAccounts() {
               <div className="account-create-note"><ShieldCheck size={17} /><p>Ang account ay idaragdag bilang resident at sasailalim pa rin sa kasalukuyang governance verification process.</p></div>
             </section>
           </div>
-          <footer className="account-create-footer"><button type="button" onClick={() => setAddingAccount(false)} className="account-create-cancel">Kanselahin</button><button type="submit" className="account-create-submit"><Plus size={17} /> Gumawa ng Resident Account</button></footer>
+          <footer className="account-create-footer"><button type="button" onClick={() => setAddingAccount(false)} className="account-create-cancel">Kanselahin</button><button type="submit" disabled={saving} className="account-create-submit"><Plus size={17} /> Gumawa ng Resident Account</button></footer>
         </form>
       </Modal>
 
@@ -1352,7 +1373,7 @@ export default function UserAccounts() {
         title="Gumawa ng Admin Portal Account"
         maxWidth="max-w-3xl"
       >
-        <form onSubmit={submitNewAdminAccount} className="account-create-form">
+        <form onSubmit={once(submitNewAdminAccount)} className="account-create-form">
           <div className="account-create-columns">
             <section className="account-create-section">
               <div className="account-create-section-heading"><span><ShieldCheck size={18} /></span><div><h4>Portal identity</h4><p>Opisyal at tungkuling bibigyan ng access.</p></div></div>
@@ -1371,7 +1392,7 @@ export default function UserAccounts() {
               <div className="account-create-note"><ShieldCheck size={17} /><p>Hindi bababa sa 8 karakter na may uppercase, lowercase, numero, at special character. Papalitan ito ng user sa unang login.</p></div>
             </section>
           </div>
-          <footer className="account-create-footer"><button type="button" onClick={() => setAddingAdminAccount(false)} className="account-create-cancel">Kanselahin</button><button type="submit" className="account-create-submit"><Plus size={17} /> Gumawa ng Admin Account</button></footer>
+          <footer className="account-create-footer"><button type="button" onClick={() => setAddingAdminAccount(false)} className="account-create-cancel">Kanselahin</button><button type="submit" disabled={saving} className="account-create-submit"><Plus size={17} /> Gumawa ng Admin Account</button></footer>
         </form>
       </Modal>
 
@@ -1383,7 +1404,7 @@ export default function UserAccounts() {
         }}
         title="I-update ang Password ng Admin"
       >
-        <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
+        <form onSubmit={once(handleResetPasswordSubmit)} className="space-y-4">
           <p className="text-sm text-gray-500">
             Ilagay ang bagong password para sa account ni{' '}
             <strong className="text-gray-800">
@@ -1407,7 +1428,7 @@ export default function UserAccounts() {
               <button
                 type="button"
                 onClick={() => setResetPasswordValue(generateTempPassword())}
-                className="flex shrink-0 items-center gap-1.5 rounded-lg bg-gray-100 px-3 text-xs font-semibold text-gray-600 hover:bg-gray-200"
+                className="flex shrink-0 items-center gap-1.5 rounded-full bg-gray-100 px-3 text-xs font-semibold text-gray-600 hover:bg-gray-200"
               >
                 <Dices size={14} />
                 Bumuo
@@ -1469,13 +1490,14 @@ export default function UserAccounts() {
                 setPendingResetId(null)
                 setResetPasswordValue('')
               }}
-              className="w-1/2 rounded-lg border border-gray-300 py-2.5 font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
+              className="w-1/2 rounded-full border border-gray-300 py-2.5 font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
             >
               Kanselahin
             </button>
             <button
               type="submit"
-              className="w-1/2 rounded-lg bg-gradient-to-b from-bb-blue to-bb-blue/90 border border-bb-blue/10 shadow-sm hover:shadow hover:from-bb-blue-dark hover:to-bb-blue-dark py-2.5 font-semibold text-white transition-all active:scale-[0.98]"
+              disabled={saving}
+              className="w-1/2 rounded-full bg-bb-blue hover:bg-bb-blue-dark py-2.5 font-semibold text-white transition-colors"
             >
               I-save
             </button>
@@ -1494,7 +1516,7 @@ export default function UserAccounts() {
         title="Palitan ang Tungkulin ng Admin"
       >
         {editingRoleAdmin && (
-          <form onSubmit={handleAdminRoleChangeSubmit} className="space-y-4">
+          <form onSubmit={once(handleAdminRoleChangeSubmit)} className="space-y-4">
             <div className="rounded-lg border border-gray-200 bg-gray-50/70 p-3 text-sm">
               <div className="flex items-center justify-between">
                 <div>
@@ -1546,14 +1568,14 @@ export default function UserAccounts() {
                   setSelectedNewRole('')
                   setSelectedCommitteeId('')
                 }}
-                className="w-1/2 rounded-lg border border-gray-300 py-2.5 font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
+                className="w-1/2 rounded-full border border-gray-300 py-2.5 font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
               >
                 Kanselahin
               </button>
               <button
                 type="submit"
-                disabled={!selectedNewRole || (selectedNewRole === ROLES.KAGAWAD && !selectedCommitteeId) || (selectedNewRole === editingRoleAdmin.role && String(editingRoleAdmin.committeeId || '') === String(selectedCommitteeId || ''))}
-                className="w-1/2 rounded-lg bg-gradient-to-b from-bb-blue to-bb-blue/90 border border-bb-blue/10 shadow-sm hover:shadow hover:from-bb-blue-dark hover:to-bb-blue-dark py-2.5 font-semibold text-white transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
+                disabled={saving || !selectedNewRole || (selectedNewRole === ROLES.KAGAWAD && !selectedCommitteeId) || (selectedNewRole === editingRoleAdmin.role && String(editingRoleAdmin.committeeId || '') === String(selectedCommitteeId || ''))}
+                className="w-1/2 rounded-full bg-bb-blue hover:bg-bb-blue-dark py-2.5 font-semibold text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 I-save ang Tungkulin
               </button>

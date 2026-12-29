@@ -63,7 +63,7 @@ export default function BlotterCreateModal({ open, onClose, onCreated }) {
   const [sector, setSector] = useState('Sector 1')
   const [dateLocal, setDateLocal] = useState(() => {
     const now = new Date()
-    return now.toISOString().slice(0, 16)
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16) // the local time, as the field expects
   })
 
   // Complainant info
@@ -210,7 +210,7 @@ export default function BlotterCreateModal({ open, onClose, onCreated }) {
   const mapCenter = lat != null && lng != null ? [lat, lng] : DEFAULT_CENTER
 
   return (
-    <Modal open={open} onClose={onClose} title="Bagong Blotter Report / Insidente" maxWidth="max-w-3xl">
+    <Modal open={open} onClose={() => { if (!isSubmitting) onClose() }} title="Bagong Blotter Report / Insidente" maxWidth="max-w-3xl">
       <form onSubmit={handleSubmit} className="space-y-5 max-h-[calc(85vh-120px)] overflow-y-auto pr-1">
         {/* Section 1: Pangunahing Impormasyon */}
         <div>
@@ -496,7 +496,7 @@ export default function BlotterCreateModal({ open, onClose, onCreated }) {
                   type="button"
                   onClick={handleSearchAddress}
                   disabled={isSearching || !addressQuery.trim()}
-                  className="flex items-center gap-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1.5 text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1.5 text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   {isSearching ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
                   Hanapin
@@ -595,14 +595,14 @@ export default function BlotterCreateModal({ open, onClose, onCreated }) {
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 shadow-xs transition-all cursor-pointer disabled:opacity-50"
+            className="rounded-full border border-gray-300 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-all cursor-pointer disabled:opacity-50"
           >
             Kanselahin
           </button>
           <button
             type="submit"
             disabled={isSubmitting}
-            className="flex items-center gap-1.5 rounded-lg bg-bb-blue hover:bg-bb-blue-dark px-5 py-2 text-xs font-semibold text-white shadow-xs hover:shadow transition-all active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+            className="flex items-center gap-1.5 rounded-full bg-bb-blue hover:bg-bb-blue-dark px-5 py-2 text-xs font-semibold text-white transition-all disabled:opacity-50 cursor-pointer"
           >
             {isSubmitting ? (
               <>

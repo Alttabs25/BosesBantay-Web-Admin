@@ -7,9 +7,9 @@
 .hosts-value { min-width:0; font-size:13px; line-height:20px; font-weight:600; overflow-wrap:anywhere; }
 .hosts-sub { color:#56687a; font-size:12px; line-height:19px; font-weight:400; }
 .hosts-danger { color:#9a3f34; }
-.hosts-btn { min-height:36px; padding:5px 13px; border:1px solid #c5d3e1; border-radius:8px; background:#fff; color:#244d78; font-size:12px; font-weight:700; cursor:pointer; }
-.hosts-btn-primary { border-color:#244f7d; background:#315f90; color:#fff; }
-.hosts-btn-primary:hover:not(:disabled) { background:#244f7d; }
+.hosts-btn { min-height:36px; padding:5px 13px; border:1px solid #c5d3e1; border-radius:999px; background:#fff; color:#244d78; font-size:12px; font-weight:700; cursor:pointer; }
+.hosts-btn-primary { border-color:#244f7d; background:var(--color-bb-blue); color:#fff; }
+.hosts-btn-primary:hover:not(:disabled) { background:var(--color-bb-blue-dark); }
 .hosts-btn:disabled { opacity:.5; cursor:not-allowed; }
 .hosts-btn:focus-visible,.hosts-item:focus-visible { outline:2px solid #5286b8; outline-offset:2px; }
 .hosts-problem { flex-basis:100%; color:#9a3f34; font-size:12px; font-weight:400; }
@@ -40,10 +40,10 @@
 .hosts-btn:hover:not(:disabled):not(.hosts-btn-primary):not(.hosts-danger) { border-color:#8fabc7; background:#f2f7fc; }
 .hosts [hidden] { display:none; }
 .hosts-toolbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
-.hosts-tabs { display:flex; gap:3px; padding:3px; border:1px solid #d9e2eb; border-radius:10px; background:#eef3f7; }
-.hosts-tabs button { min-height:34px; padding:5px 14px; border-radius:7px; color:#4d6073; font-size:12px; font-weight:700; cursor:pointer; }
+.hosts-tabs { display:flex; gap:3px; padding:3px; border:1px solid #d9e2eb; border-radius:999px; background:#eef3f7; }
+.hosts-tabs button { min-height:34px; padding:5px 14px; border-radius:999px; color:#4d6073; font-size:12px; font-weight:700; cursor:pointer; }
 .hosts-tabs button:hover { color:#244d78; }
-.hosts-tabs button[aria-selected="true"] { background:#fff; color:#214c78; box-shadow:0 1px 3px rgba(21,45,73,.12); }
+.hosts-tabs button[aria-selected="true"] { background:#fff; color:#214c78; }
 .hosts-tabs button:focus-visible { outline:2px solid #5286b8; outline-offset:2px; }
 .hosts-intro { margin:0 0 8px; color:#56687a; font-size:12px; }
 .hosts-status { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border-top:1px solid #edf1f6; border-bottom:1px solid #edf1f6; }
@@ -82,7 +82,7 @@
 .hosts-code { margin:10px 0; padding:14px; border:1px dashed #a9bfd3; border-radius:10px; background:#f5f8fb; color:#173653; font-family:ui-monospace,Consolas,monospace; font-size:26px; font-weight:700; letter-spacing:.18em; text-align:center; }
 @media(max-width:767px) { .hosts-split { grid-template-columns:minmax(0,1fr); height:auto; }.hosts-list { border-right:0; border-bottom:1px solid #edf1f6; }.hosts-row { grid-template-columns:minmax(0,1fr) auto; }.hosts-term { grid-column:1 / -1; } }
 /* Richer pass: same language as the User Accounts command bar. */
-.hosts-bar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px 20px; padding:16px 20px; border:1px solid #d9e3ed; border-radius:14px; background:linear-gradient(135deg,#f8fbfe 0%,#fff 58%,#f2f6fa 100%); box-shadow:0 1px 2px rgba(20,43,72,.04); }
+.hosts-bar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px 20px; padding:16px 20px; border:1px solid #d9e3ed; border-radius:14px; background:#fff; box-shadow:0 1px 2px rgba(20,43,72,.04); }
 .hosts-bar-copy { display:flex; align-items:center; gap:13px; min-width:0; }
 .hosts-bar h2 { color:#172b40; font-size:19px; line-height:26px; font-weight:750; }
 .hosts-bar-actions { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
@@ -92,8 +92,8 @@
 .hosts-tile.orange { border-color:#e7cf9f; background:#fff8ec; color:#855a18; }
 .hosts-tile.red { border-color:#ebc7c0; background:#fdf3f1; color:#9a3f34; }
 .hosts-tile.gray { border-color:#d7dee6; background:#f3f5f7; color:#56687a; }
-.hosts-btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; border-radius:9px; }
-.hosts-btn-primary { box-shadow:0 2px 5px rgba(30,70,112,.16); }
+.hosts-btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; border-radius:999px; }
+.hosts-btn-primary { }
 .hosts-card { border-color:#dce4ec; border-radius:12px; box-shadow:0 2px 8px rgba(27,59,91,.05); }
 .hosts-split { grid-template-columns:260px minmax(0,1fr); height:460px; }
 .hosts-list { background:#f5f8fb; border-right-color:#dce4ec; padding:8px; }
@@ -102,7 +102,7 @@
 .hosts-item:hover { background:#fff; }
 .hosts-item[aria-pressed="true"] { border-color:#8fabc7; background:#fff; box-shadow:0 2px 6px rgba(27,59,91,.1); }
 .hosts-item-text { display:grid; flex:1; min-width:0; }
-.hosts-detail-head { height:68px; background:linear-gradient(135deg,#f8fbfe 0%,#fff 60%,#f2f6fa 100%); }
+.hosts-detail-head { height:68px; background:#fff; }
 .hosts-state.green,.hosts-state.orange,.hosts-state.red,.hosts-state.gray { font-weight:700; }
 .hosts-title > .hosts-state { padding:3px 11px; border:1px solid currentColor; border-radius:999px; }
 .hosts-status { gap:10px; padding:12px 18px 0; border:0; }
@@ -240,8 +240,8 @@
 .hosts-bar .hosts-sub { font-size:12px; line-height:17px; }
 /* Full width like the other admin lists; switch sized to match the buttons. */
 .hosts { max-width:none; }
-.hosts-tabs { padding:2px; border:1px solid #e5e7eb; border-radius:8px; background:#f3f5f8; }
-.hosts-tabs button { min-height:32px; padding:4px 14px; border-radius:6px; font-size:14px; font-weight:600; }
+.hosts-tabs { padding:2px; border:1px solid #e5e7eb; border-radius:999px; background:#f3f5f8; }
+.hosts-tabs button { min-height:32px; padding:4px 14px; border-radius:999px; font-size:14px; font-weight:600; }
 
 .hosts-detail-head .hosts-id { color:#5d7085; font-size:12px; line-height:18px; }
 .hosts-id span { margin-left:4px; color:#172b40; font-family:ui-monospace, Consolas, monospace; font-weight:600; }

@@ -254,9 +254,9 @@ export default function DigitalBlotter({ reportType = 'blotter' }) {
     if (!report) return
     try {
       await updateBlotterReport(report.id, { status: 'Spam' })
-      await suspendUserByName(report.filedBy)
-      addAuditEntry(`Na-flag bilang spam ang blotter ${report.id}, na-block ang account ni ${report.filedBy}`, { color: 'red', eventType: 'restrict', targetTable: 'reports', targetKey: report.id, before: { status: report.status }, after: { status: 'Spam', reporter_account_restricted: true } })
-      showToast(`Na-flag bilang spam. Na-block ang account ni ${report.filedBy}.`)
+      const blocked = await suspendUserByName(report.filedBy)
+      addAuditEntry(`Na-flag bilang spam ang blotter ${report.id}${blocked?.success ? `, na-block ang account ni ${report.filedBy}` : ''}`, { color: 'red', eventType: 'restrict', targetTable: 'reports', targetKey: report.id, before: { status: report.status }, after: { status: 'Spam', reporter_account_restricted: Boolean(blocked?.success) } })
+      showToast(blocked?.success ? `Na-flag bilang spam. Na-block ang account ni ${report.filedBy}.` : `Na-flag bilang spam, pero hindi na-block ang account. ${blocked?.error || ''}`, blocked?.success ? 'success' : 'error')
     } catch {
       showToast(`Hindi na-save ang pagbabago sa ${report.id}. Pakisubukan muli.`, 'error')
     }
@@ -268,17 +268,17 @@ export default function DigitalBlotter({ reportType = 'blotter' }) {
   return (
     <div>
       {showBlotterDetail ? <div className="flex items-center pb-2">
-        <button type="button" onClick={() => { setExpandedId(null); navigate('/blotter') }} className="inline-flex items-center gap-2 rounded-lg bg-white px-2 py-2 text-base font-semibold text-gray-700 hover:border-bb-blue/50 hover:text-bb-blue"><ArrowLeft size={16} /> Back to all reports</button>
+        <button type="button" onClick={() => { setExpandedId(null); navigate('/blotter') }} className="inline-flex items-center gap-2 rounded-full bg-white px-2 py-2 text-base font-semibold text-gray-700 hover:border-bb-blue/50 hover:text-bb-blue"><ArrowLeft size={16} /> Back to all reports</button>
 
       </div> : <>
       <div className="flex flex-col gap-3 border-b border-gray-200 pb-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="shrink-0 text-sm font-semibold tabular-nums text-gray-700"><span className="text-bb-blue">{filtered.length}</span> / {currentTypeReports.length} ulat</p>
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
           <div className="min-w-[180px] flex-1 sm:w-64 sm:flex-none"><SearchInput value={query} onChange={setQuery} placeholder="Hanapin ang ulat o lokasyon" /></div>
-          <button type="button" onClick={() => setFiltersOpen((open) => !open)} aria-expanded={filtersOpen} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:border-bb-blue/50 hover:bg-blue-50 hover:text-bb-blue">
+          <button type="button" onClick={() => setFiltersOpen((open) => !open)} aria-expanded={filtersOpen} className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:border-bb-blue/50 hover:bg-blue-50 hover:text-bb-blue">
             <SlidersHorizontal size={16} /> Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
           </button>
-          {!isComplaintScreen && canCreateBlotter && <button type="button" onClick={() => setIsCreateModalOpen(true)} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-bb-blue px-3 py-2 text-sm font-semibold text-white hover:bg-bb-blue-dark"><Plus size={16} /> Magdagdag</button>}
+          {!isComplaintScreen && canCreateBlotter && <button type="button" onClick={() => setIsCreateModalOpen(true)} className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-bb-blue px-3 py-2 text-sm font-semibold text-white hover:bg-bb-blue-dark"><Plus size={16} /> Magdagdag</button>}
         </div>
       </div>
 
@@ -314,11 +314,11 @@ export default function DigitalBlotter({ reportType = 'blotter' }) {
         confirmLabel="I-flag bilang Spam"
       />
 
-      <BlotterCreateModal
-        open={isCreateModalOpen}
+      {isCreateModalOpen && <BlotterCreateModal
+        open
         onClose={() => setIsCreateModalOpen(false)}
         onCreated={(newReport) => addBlotterReport(newReport)}
-      />
+      />}
     </div>
   )
 }

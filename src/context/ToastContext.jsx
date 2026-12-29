@@ -20,7 +20,7 @@ export function ToastProvider({ children }) {
     (message, variant = 'success') => {
       const id = Date.now() + Math.random()
       setToasts((prev) => [...prev, { id, message, variant }])
-      setTimeout(() => dismiss(id), 3500)
+      setTimeout(() => dismiss(id), variant === 'error' ? 8000 : 4000) // a problem stays long enough to be read
     },
     [dismiss],
   )
@@ -28,7 +28,7 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      <div className="pointer-events-none fixed right-4 top-4 z-[1400] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-3 sm:right-6 sm:top-6 print:hidden" aria-live="polite" aria-relevant="additions">
+      <div className="pointer-events-none fixed right-4 top-4 z-[10000] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-3 sm:right-6 sm:top-6 print:hidden" aria-live="polite" aria-relevant="additions">
         {toasts.map((t) => {
           const { icon: Icon, className } = VARIANTS[t.variant] ?? VARIANTS.info
           return (
@@ -41,7 +41,7 @@ export function ToastProvider({ children }) {
               <p className="min-w-0 flex-1 break-words leading-relaxed text-gray-800">{t.message}</p>
               <button
                 onClick={() => dismiss(t.id)}
-                className="-mr-1 -mt-1 shrink-0 rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+                className="-mr-1 -mt-1 shrink-0 rounded-full p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
                 aria-label="Isara ang abiso"
               >
                 <X size={14} />

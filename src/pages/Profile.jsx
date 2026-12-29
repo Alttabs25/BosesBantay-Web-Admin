@@ -6,6 +6,7 @@ import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { supabase } from '../lib/supabaseClient'
+import { useSaving } from '../hooks/useSaving'
 import { ROLES, roleDisplayName } from '../config/permissions'
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024
@@ -24,6 +25,7 @@ function ageFromBirthdate(value) {
 export default function Profile() {
   const { user, updateUser, changePassword } = useAuth()
   const { addAuditEntry } = useData()
+  const [saving, once] = useSaving()
   const { showToast } = useToast()
   const [name, setName] = useState(user?.name ?? '')
   const [email, setEmail] = useState(user?.email ?? '')
@@ -143,7 +145,7 @@ export default function Profile() {
     </aside>
 
     <main className="profile-settings-column">
-      <form onSubmit={saveInfo} className="profile-settings-panel">
+      <form onSubmit={once(saveInfo)} className="profile-settings-panel">
         <header><span><UserIcon size={19} /></span><div><p>Account details</p><h2>Profile Information</h2><small>I-update ang opisyal at personal na impormasyon ng iyong account.</small></div></header>
         <div className="profile-form-body">
           <div className="profile-field-grid"><label><span>Pangalan ng Administrator</span><input value={name} onChange={(event) => setName(event.target.value)} /></label><label><span>Authority Role</span><input value={roleDisplayName(user?.role)} disabled /><small>System Administrator lamang ang maaaring magtakda nito.</small></label>{user?.role === ROLES.KAGAWAD && <label><span>Assigned Committee</span><div className="profile-input-icon"><Landmark size={16} /><input value={user?.committeeName || (user?.committeeId ? `Committee ${user.committeeId}` : 'No committee assigned')} disabled /></div><small>Ito ang committee scope ng Dashboard, GIS, complaints, at reports.</small></label>}</div>
@@ -158,13 +160,13 @@ export default function Profile() {
           </div>
           <label><span>Mobile Number</span><div className="profile-input-icon"><Phone size={16} /><input type="tel" inputMode="tel" value={mobileNumber} onChange={(event) => setMobileNumber(event.target.value)} placeholder="Hal. 0917 123 4567" /></div></label>
           <label><span>Address</span><div className="profile-input-icon profile-textarea-icon"><MapPin size={16} /><textarea rows="3" value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Ilagay ang kasalukuyang address" /></div></label>
-          <div className="profile-form-actions"><button type="submit"><Save size={16} /> I-save ang Pagbabago</button></div>
+          <div className="profile-form-actions"><button type="submit" disabled={saving}><Save size={16} /> I-save ang Pagbabago</button></div>
         </div>
       </form>
 
-      <form onSubmit={submitPasswordChange} className="profile-settings-panel">
+      <form onSubmit={once(submitPasswordChange)} className="profile-settings-panel">
         <header><span><KeyRound size={19} /></span><div><p>Sign-in security</p><h2>Baguhin ang Password</h2><small>Gumamit ng hindi bababa sa walong karakter.</small></div></header>
-        <div className="profile-form-body"><label><span>Kasalukuyang Password</span><input type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} placeholder="Ilagay ang kasalukuyang password" /></label><div className="profile-field-grid"><label><span>Bagong Password</span><input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="Hindi bababa sa 8 karakter" /></label><label><span>Kumpirmahin ang Bagong Password</span><input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Ulitin ang bagong password" /></label></div><div className="profile-form-actions"><button type="submit"><KeyRound size={16} /> I-update ang Password</button></div></div>
+        <div className="profile-form-body"><label><span>Kasalukuyang Password</span><input type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} placeholder="Ilagay ang kasalukuyang password" /></label><div className="profile-field-grid"><label><span>Bagong Password</span><input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="Hindi bababa sa 8 karakter" /></label><label><span>Kumpirmahin ang Bagong Password</span><input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Ulitin ang bagong password" /></label></div><div className="profile-form-actions"><button type="submit" disabled={saving}><KeyRound size={16} /> I-update ang Password</button></div></div>
       </form>
 
       {user?.role === 'System Administrator' && <section className="profile-settings-panel profile-security-panel">

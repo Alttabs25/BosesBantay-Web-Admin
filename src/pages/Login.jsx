@@ -166,7 +166,7 @@ export default function Login() {
             <button
               type="submit"
               disabled={isSubmitting || !!loginTransition}
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-b from-bb-navy to-bb-navy/90 border border-bb-navy/10 shadow-sm hover:shadow hover:from-bb-blue-dark hover:to-bb-blue-dark py-3 font-semibold transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-bb-navy hover:bg-bb-blue-dark py-3 font-semibold transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
             >
               {isSubmitting ? (
                 <>
