@@ -21,13 +21,13 @@ const amountsChanged = (before, after) => {
 function placeOf(fix, mayApprove) {
   if (fix.status === 'right') return { tag: 'Kept', tone: 'plain', now: 'The bot answers from the documents.', button: '' }
   if (fix.status === 'fixed') return { tag: 'Corrected', tone: 'confirmed', now: fix.approved ? 'Residents get the corrected answer.' : 'The bot answers from the documents again.', button: 'View' }
-  if (!fix.answer) return { tag: 'Needs the right answer', tone: 'bad', now: 'Residents are sent to the Barangay Hall for now.', button: 'Continue', main: true }
-  if (!fix.approved) return { tag: 'Needs approval', tone: 'warn', now: `Residents are sent to the Barangay Hall for now.${mayApprove ? '' : ' Waiting for the Captain or the Administrator.'}`, button: mayApprove ? 'Review' : 'View', main: mayApprove }
-  return { tag: 'Almost done', tone: 'warn', now: 'Residents already get the corrected answer. One last check, then it closes.', button: 'Finish', main: true }
+  if (!fix.answer) return { tag: 'Needs the right answer', tone: 'bad', now: 'Residents are sent to the Barangay Hall for now.', button: 'Correct the answer', main: true }
+  if (!fix.approved) return { tag: 'Waiting for approval', tone: 'warn', now: `Residents are sent to the Barangay Hall for now.${mayApprove ? '' : ' Waiting for the Captain or the Administrator.'}`, button: mayApprove ? 'Review and approve' : 'View', main: mayApprove }
+  return { tag: 'Last check', tone: 'warn', now: 'Residents already get the corrected answer. One last check, then it closes.', button: 'Check and close', main: true }
 }
 
 /** One card in Waiting or Done: where it stands first, and the steps taken on request. */
-export function FixRow({ fix, mayApprove, onOpen, place = placeOf, say = did => did }) {
+export function FixRow({ fix, mayApprove, onOpen, place = placeOf, say = did => did, extra, also }) {
   const { tag, tone, now, button, main } = place(fix, mayApprove), last = fix.history.at(-1), steps = fix.history.length
   const { gone, added } = fix.answer ? amountsChanged(fix.bad_answer, fix.answer) : { gone: [], added: [] }
   return <li className="bb-item">
@@ -35,8 +35,9 @@ export function FixRow({ fix, mayApprove, onOpen, place = placeOf, say = did => 
     <strong>{fix.question}</strong>
     {fix.status !== 'right' && gone.length > 0 && added.length > 0 && <p className="bb-swap"><s>{gone.map(peso).join(', ')}</s><ArrowRight size={14} aria-label="changed to" /><b>{added.map(peso).join(', ')}</b></p>}
     <p>{now}</p>
+    {extra}
     <div className="bb-item-end"><details><summary>History ({steps} {steps === 1 ? 'step' : 'steps'})</summary><ol>{[...fix.history].reverse().map((step, index) => <li key={index}><span>{say(step.did, fix)}</span><small>{step.who}, {at(step.at)}</small></li>)}</ol></details>
-      {button && <button type="button" className={`bb-btn small${main ? ' main' : ''}`} onClick={onOpen}>{button}</button>}</div></li>
+      {also}{button && <button type="button" className={`bb-btn small${main ? ' main' : ''}`} onClick={onOpen}>{button}</button>}</div></li>
 }
 
 const Changed = ({ parts, as: Tag }) => <p className="bb-answer">{parts.map(([text, changed], index) => changed && text.trim() ? <Tag key={index}>{text}</Tag> : text)}</p>
@@ -63,6 +64,18 @@ function placeIn(found, question, answer) {
   return best ? { item: best.item, lines: [best, ...others].filter(line => line.item === best.item).sort((a, b) => a.index - b.index).map(line => line.text) } : null
 }
 
+/** A printed line often ends in the middle of its sentence, so it is shown with the lines around it that finish the sentence. */
+function wholeSentence(text, line) {
+  const rows = text.split('\n'), first = line.split('\n')[0].trim()
+  let from = rows.findIndex(row => row.trim() === first)
+  if (from < 0) return line
+  let to = from + line.split('\n').length - 1
+  const open = row => row.trim() && !/[.;:!?](\s+(and|or))?$/i.test(row.trim()), goesOn = row => /^\s*[a-zñ,)]/.test(row ?? '')
+  while (from > 0 && goesOn(rows[from]) && open(rows[from - 1]) && to - from < 4) from--
+  while (to + 1 < rows.length && open(rows[to]) && goesOn(rows[to + 1]) && to - from < 5) to++
+  return rows.slice(from, to + 1).join('\n')
+}
+
 /** A hint for staff, who still decide: whether the document has the amounts of the answer, and what they are charged by. */
 function against(before, found, spot) {
   const said = amountsIn(before).map(entry => entry.value)
@@ -76,7 +89,7 @@ function against(before, found, spot) {
 
 /** The document beside the work, or why it cannot be shown. */
 function Matching({ found, values, spot, view, onRetry }) {
-  if (spot) return <Beside name={found.name} item={spot.item} lines={spot.lines} view={view} />
+  if (spot) return <Beside name={found.name} item={spot.item} lines={[...new Set(spot.lines.map(line => wholeSentence(spot.item.text, line)))]} view={view} />
   return <div className="bb-side bb-match"><div className="bb-saidbar"><h4>What the document says</h4></div>
     {!found ? <p>Opening the document.</p> : found.error ? <p role="alert">{found.error} <button type="button" className="bb-retry" onClick={onRetry}>Try again</button></p> : !found.name ? <p>This answer did not name a document. Please check the paper copy.</p> : <InDocument found={found} values={values} bare />}
   </div>
@@ -274,9 +287,9 @@ export function FixWindow({ item, fix, mayApprove, names, check, onKept, onChang
         {stillSays && <p className="bb-note warn">The document still says {gone.map(peso).join(', ')}. Please replace it when the new copy is ready. <button type="button" onClick={() => side.close(onDocuments)}>Go to Documents</button></p>}</>}
       {stage === 'retest' && file && <Retest question={question} before={before} line={spot?.lines[0]} heading={spot?.item.heading} file={file} ask={ask} use={use} mayApprove={mayApprove} onFixed={nothingWrong} onWrong={() => setStage(kept ? 'review' : 'what')} onLater={close} onFix={onLine ? fixLine : null} onFile={onNewVersion} paper={matching} foot={foot} />}
       {stage === 'sent' && <p>The Captain or the Administrator will see it. After approval, residents get your answer. Until then, they are sent to the Barangay Hall.</p>}
-      {stage === 'held' && <p>Residents who ask this are sent to the Barangay Hall. When you have the right answer, open it again in To fix.</p>}
+      {stage === 'held' && <p>Residents who ask this are sent to the Barangay Hall. When you have the right answer, open it again in Reports.</p>}
       {stage === 'kept' && <p>The bot keeps this answer.</p>}
-      {stage === 'undone' && <p>The bot answers from the documents again. The answer is back in To fix.</p>}
+      {stage === 'undone' && <p>The bot answers from the documents again. The answer is back in Reports.</p>}
     </div>
     {leaving ? <footer className="ask" role="alertdialog" aria-label="Leave without saving?"><p>Leave without saving?</p>{plain('Leave', close)}{main('Keep working', () => setLeaving(false))}</footer>
       : stage === 'retest' && file ? <footer className="bb-tally" ref={setFoot} />

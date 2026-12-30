@@ -66,7 +66,7 @@ function places(pages, marks) {
 }
 
 /** onText: while given, paragraphs dragged over with the mouse or tapped are reported as { page, words }. bare: the sheets only, to sit inside a window. */
-export default function Reader({ paper, title, status, open, closeRef, onClose, onDownload, marks = [], onText, foot, part, empty, lead, tools, bare }) {
+export default function Reader({ paper, title, status, open, closeRef, onClose, onDownload, marks = [], onText, foot, part, empty, lead, tools, bare, onRetry }) {
   const [view, setView] = useState(saved)
   const [jump, setJump] = useState('')
   const [menu, setMenu] = useState(false) // the view options
@@ -226,7 +226,7 @@ export default function Reader({ paper, title, status, open, closeRef, onClose, 
     </div>
     {lead}
     <div className={classes} style={style} ref={body} onScroll={follow} tabIndex={0} role="region" aria-label="Document text">
-      {paper?.error ? <Empty title="The document could not be opened">{paper.error}</Empty>
+      {paper?.error ? <Empty title="The document could not be opened">{paper.error !== 'The document could not be opened.' && paper.error}{onRetry && <><br /><button type="button" className="bb-retry" onClick={onRetry}>Try again</button></>}</Empty>
         : !paper?.sections ? <i className="bb-ghost" />
         : ready ? articles
         : empty ?? <Empty title="Nothing to show">The bot has no text for this document.</Empty>}

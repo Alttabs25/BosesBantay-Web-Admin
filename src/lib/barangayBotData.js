@@ -323,13 +323,20 @@ export function summarize(rows, days = 7, first = null, now = Date.now(), tests 
   const missed_rows = gone.map(row => ({ id: row.id, topic: row.topic, question: row.question ?? null, answer: row.answer ?? null, outcome: row.refused ? 'refused' : row.outcome, time: row.time, test: row.source !== 'resident', reported: row.feedback === 'down' && !row.checked_at,
     answered: row.question ? good.find(item => item.time >= row.time && sameQuestion(item.question, row.question))?.time ?? null : null }))
   const noon = new Date(now); noon.setHours(12, 0, 0, 0)
+  // Questions at each hour of the day: today, the last week and the last month, for the switch on Busiest hour.
+  const perHour = list => list.reduce((all, row) => { all[new Date(row.time).getHours()]++; return all }, Array(24).fill(0))
+  const lastMonth = month.filter(row => counted(row) && row.outcome !== 'smalltalk' && row.time >= now - OFTEN_DAYS * DAY)
+  // The same three periods for the card about residents' questions.
+  const tally = list => { const count = key => list.filter(row => got(row) === key).length
+    return { total: list.length, answered: count('answered'), unanswered: count('not_in_documents') + count('failed'),
+      after_hours: list.filter(row => { const at = new Date(row.time); return [0, 6].includes(at.getDay()) || at.getHours() < OPEN[0] || at.getHours() >= OPEN[1] }).length } }
   return {
     days, total: real.length, since: start == null ? null : dateOf(start), retention_days: KEPT_DAYS, outcomes,
     answered_rate: judged ? Math.round(100 * outcomes.answered / judged) : null,
     today: { total: today.length, not_helped: today.filter(row => missedOne(got(row))).length },
     speed: { median: speeds.length ? speeds[Math.floor(speeds.length / 2)] : null },
     daily: Array.from({ length: days }, (_, index) => { const date = dateOf(noon.getTime() - (days - 1 - index) * DAY); return { date, count: perDay[date] ?? 0 } }),
-    asked: lately(residents, now), hours, after_hours: after, open_hours: OPEN,
+    asked: lately(residents, now), hours, hours_by: { day: perHour(today), week: hours, month: perHour(lastMonth) }, after_hours: after, open_hours: OPEN, counts_by: { day: tally(today), week: tally(real), month: tally(lastMonth) },
     top_topics: rank(topics).filter(([topic]) => topic !== 'Sensitive').slice(0, 6).map(([topic, count]) => ({ topic, count, missed: missed[topic] ?? 0 })),
     rising: { ready, topics: ready ? rising.slice(0, 3) : [] },
     missed_rows, missing: openGaps(missed_rows, []), answered_since: answeredSince(missed_rows),

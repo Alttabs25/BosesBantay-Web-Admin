@@ -1,6 +1,5 @@
 import { supabase } from './supabaseClient'
-import { BARANGAY, sameQuestion } from './barangayBotData'
-import { amountsIn } from './fixAnswer'
+import { BARANGAY } from './barangayBotData'
 
 // The FAQ of the Barangay Bot page. An entry is a row of bot_fixes, where the answers staff write already are, so the bot has one source of them.
 const OLD = 180 * 864e5 // an answer nobody compared with its document for half a year
@@ -51,22 +50,4 @@ export function outOfDate(faq, files, now = Date.now()) {
   const state = documentState(faq, files)
   if (state) return state === 'removed' ? 'Its document was removed.' : 'Its document changed after the last check.'
   return now - new Date(faq.checked_at ?? 0).getTime() > OLD ? 'It was not checked for six months.' : ''
-}
-
-const plain = text => text.replace(/\n+(?:Source|Pinagmulan): [^\n]*\s*$/, '').replaceAll('**', '').trim()
-/** Questions residents ask most, which the bot answers and the FAQ does not have. The bot's answer is the starting text. */
-export function suggest(popular, faqs, files) {
-  return (popular ?? []).filter(item => !(faqs ?? []).some(faq => sameQuestion(faq.question, item.q) || (faq.faq_draft && sameQuestion(faq.faq_draft.question, item.q)))).slice(0, 5)
-    .map(item => { const source = item.a.match(/\n(?:Source|Pinagmulan): ([^\n]*)\s*$/)?.[1] ?? ''; return { ...item, answer: plain(item.a), doc: files?.find(file => source.includes(file.name))?.name ?? '', fees: amountsIn(item.a).length > 0 } })
-}
-
-/** The entries whose question, answer or topic has every word typed, in topics. The topics are in the order of their first entry. */
-export function inTopics(faqs, find) {
-  const words = find.toLowerCase().split(/\s+/).filter(Boolean), topics = new Map()
-  for (const faq of faqs) {
-    const text = [faq.topic, faq.question, faq.answer, faq.faq_draft?.question, faq.faq_draft?.answer].join(' ').toLowerCase()
-    if (!words.every(word => text.includes(word))) continue
-    topics.set(faq.topic, [...(topics.get(faq.topic) ?? []), faq])
-  }
-  return [...topics]
 }

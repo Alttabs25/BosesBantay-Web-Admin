@@ -87,7 +87,7 @@ function Verdict({ result, question, from, sections, marks, onMark }) {
   return <section className="bb-verdict bb-found" aria-live="polite">
     <p className={`bb-result${bad ? ' warn' : ''}`}><strong>{bad ? `${bad} ${bad === 1 ? 'answer looks' : 'answers look'} wrong.` : 'Nothing looks wrong.'}</strong></p>
     {reaches(sections, from) && <p className="bb-result warn" role="alert"><strong>This text is also inside a longer line.</strong><span>That line changes too. To avoid it, go back and select the whole line.</span></p>}
-    {result.written.map(item => <p key={item.id} className="bb-result warn" role="alert"><strong>A written answer may still give the old amount.</strong><span>“{item.question}”. Please check it under Answers.</span></p>)}
+    {result.written.map(item => <p key={item.id} className="bb-result warn" role="alert"><strong>A written answer may still give the old amount.</strong><span>“{item.question}”. It will come to Reports after you approve this change.</span></p>)}
     {result.elsewhere.length > 0 && <p className="bb-result warn" role="alert"><strong>The same line is in another document.</strong><span>{result.elsewhere.map(docName).join(', ')}</span></p>}
     <ul className="bb-qlist">{rows.map(([kind, item]) => <li key={item.question}>
       <div className="bb-qhead"><small className={kind === 'Original' ? 'reported' : ''}>{kind}</small><Marks question={item.question} value={marks[item.question]} onMark={value => onMark(item.question, value)} /></div>
@@ -293,7 +293,7 @@ export function UpdateWindow({ question, said, call, onSent, onStep, onAway, onD
             {(!result || sent) && <Line before={chosen.line} after={after.trim()} />}
             {testing && working('The bot is answering. Residents are not affected.')}
             {result && !sent && <Verdict result={result} question={question} from={chosen.line} sections={sections} marks={marks} onMark={(q, value) => setMarked({ key, by: { ...marks, [q]: value } })} />}
-            {sent && <p className="bb-how">{canApprove ? <>It is sent. Press <b>Approve</b> to give it to residents.</> : 'The Captain or the Administrator approves it under To fix. Residents get the current text until then.'}</p>}</>}
+            {sent && <p className="bb-how">{canApprove ? <>It is sent. Press <b>Approve</b> to give it to residents.</> : 'The Captain or the Administrator approves it under Reports. Residents get the current text until then.'}</p>}</>}
           {approved && <Line before={chosen.line} after={after.trim()} />}
           {approved && !now && <button type="button" className="bb-btn small" disabled={!!busy} onClick={askNow}>Ask the bot again</button>}
           {approved && now && <div className="bb-plate bb-nowsays"><div className="bb-qhead"><small>What the bot says now</small><Marks question={question} value={fine} onMark={setFine} /></div><Answer text={plainAnswer(now)} /></div>}
@@ -317,17 +317,15 @@ export function UpdateWindow({ question, said, call, onSent, onStep, onAway, onD
   </dialog>
 }
 
-/** One update with what it changes, its test, its history, and the next step for this officer. */
-function Change({ update, mayApprove, ask, onStep }) {
+/** One update with what it changes, its test, its history, and the next step for this officer. inDoc: listed inside its document, so it opens from one line. */
+export function Change({ update, mayApprove, ask, onStep, inDoc }) {
   const [comment, setComment] = useState(null), [now, setNow] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const { state, data, steps } = update, last = steps.at(-1)
   async function run(work) { setBusy(true); setError(''); try { await work() } catch (failure) { setError(off(failure)) } setBusy(false) }
   const go = (step, body) => run(() => onStep(update, step, body))
   const button = (label, act, main) => <button type="button" className={`bb-btn small${main ? ' main' : ''}`} disabled={busy} onClick={act}>{label}</button>
-  return <li className="bb-item">
-    <p className="bb-item-top"><em className={`bb-tag ${{ waiting: 'warn', approved: 'warn', returned: 'bad', restored: 'plain', closed: 'confirmed' }[state]}`}>{{ waiting: 'Needs approval', approved: 'Check and close', returned: 'Sent back', restored: 'Old line in use', closed: 'Done' }[state]}</em>
-      <span>{docName(data.name)}, page {data.page}</span><time dateTime={last.at}>{at(last.at)}, {last.by}</time></p>
-    <strong>{data.question}</strong>
+  const tag = <em className={`bb-tag ${{ waiting: 'warn', approved: 'warn', returned: 'bad', restored: 'plain', closed: 'confirmed' }[state]}`}>{{ waiting: 'Waiting for approval', approved: 'Check and close', returned: 'Sent back', restored: 'Old line in use', closed: 'Done' }[state]}</em>
+  const body = <>
     <Line before={data.old} after={data.new} />
     {state === 'returned' && <p>{last.comment}</p>}
     {data.tested?.length > 0 && <details><summary>Test answers ({data.tested.length})</summary><Tested tested={data.tested} /></details>}
@@ -343,7 +341,23 @@ function Change({ update, mayApprove, ask, onStep }) {
       {state === 'approved' && <>{mayApprove && button('Return to the old line', () => go('restore'))}
         {now ? button('Close', () => go('close'), true) : button(busy ? 'Asking the bot' : 'Ask the bot again', () => run(async () => setNow((await ask(data.question, data.name, data.version_to)).text)), true)}</>}
       {state === 'closed' && mayApprove && button('Return to the old line', () => go('restore'))}
-    </div></li>
+    </div></>
+  if (inDoc) return <details className="bb-past" open={state === 'waiting' || state === 'approved'}>
+    <summary>{tag}<strong>{data.question}</strong><time dateTime={last.at}>page {data.page}, {at(last.at)}</time></summary>
+    <div className="bb-item"><p className="bb-item-top"><span>{DID[last.action]} by {last.by}</span></p>{body}</div></details>
+  return <li className="bb-item">
+    <p className="bb-item-top">{tag}<span>{docName(data.name)}, page {data.page}</span><time dateTime={last.at}>{at(last.at)}, {last.by}</time></p>
+    <strong>{data.question}</strong>
+    {body}</li>
+}
+
+/** The changes of one document, sorted under the version each one made. A change that made none of these versions is listed last. */
+export function byVersion(versions, updates) {
+  const made = (update, entry) => update.data.version_to === entry.n && update.steps.some(step => step.action === 'approved' && Math.abs(new Date(step.at) - new Date(entry.added)) < 6e5)
+  const under = versions.map(entry => [entry, updates.filter(update => made(update, entry))])
+  const rest = updates.filter(update => !under.some(([, list]) => list.includes(update)))
+  const open = rest.filter(update => ['waiting', 'returned'].includes(update.state))
+  return { open, under: new Map(under.map(([entry, list]) => [entry.n, list])), earlier: rest.filter(update => !open.includes(update)) }
 }
 
 export function Changes({ title, note, updates, ...rest }) {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Maximize2, Minimize2 } from 'lucide-react'
+import { Maximize2, Minimize2, FileText } from 'lucide-react'
 import { relevantParts } from '../lib/fixAnswer'
 import { Segments } from './BarangayBotDocs'
 
@@ -57,15 +57,18 @@ export function Answer({ text = '' }) {
 const money = text => text.split(/(₱\s?\d[\d,]*(?:\.\d+)?)/).map((part, index) => index % 2 ? <b key={index}>{part}</b> : part)
 
 /** The document text beside a form: what is about the question, or all of it. parts: null while loading, { error }, or the sections. */
-export function DocText({ parts, question, answer = '', doc = '' }) {
+export function DocText({ parts, question, answer = '', doc = '', className = '' }) {
   const [all, setAll] = useState(false)
+  const [only, setOnly] = useState('') // one document that staff pressed by its name
   const ready = Array.isArray(parts)
   const found = useMemo(() => ready ? relevantParts(parts, question, answer, doc) : null, [ready, parts, question, answer, doc])
-  const whole = ready ? parts.filter(part => !doc || part.name === doc) : []
-  return <div className="bb-side"><div className="bb-saidbar"><h4>What the documents say</h4><Segments items={[['related', 'Related'], ['all', 'All']]} value={all ? 'all' : 'related'} onChange={key => setAll(key === 'all')} /></div>
+  const whole = ready ? parts.filter(part => !(only || doc) || part.name === (only || doc)) : []
+  const names = [...new Set(whole.map(part => part.name))]
+  return <div className={`bb-side${className && ` ${className}`}`}><div className="bb-saidbar"><h4>What the documents say</h4><Segments items={[['related', 'Related'], ['all', 'All']]} value={all ? 'all' : 'related'} onChange={key => { setAll(key === 'all'); setOnly('') }} /></div>
     <div className="bb-side-text" tabIndex={0} role="region" aria-label="Document text">
       {!found ? <p>{parts?.error ?? 'Looking in the documents.'}</p> : !all && !found.words.length && !answer.trim() ? <p>Write the question to see the text about it, or choose All.</p>
-        : !all && !found.best.length ? <p>Nothing about this was found {doc ? 'in this document' : 'in the documents'}. Choose All to read everything.</p>
+        : !all && !found.best.length ? <><p>Nothing about this was found in {names.length === 1 ? 'this document' : 'these documents'}. {names.length ? 'Press a name to read it.' : 'Choose All to read everything.'}</p>
+          <ul className="bb-docnames">{names.map(name => <li key={name}><button type="button" onClick={() => { setOnly(name); setAll(true) }}><FileText size={15} aria-hidden="true" />{docName(name)}</button></li>)}</ul></>
         : (all ? whole : found.best).map(part => <section key={`${part.name}-${part.id}`}><small>{docName(part.name)}{part.page != null && `, page ${part.page}`}</small>{part.heading && <h5>{part.heading}</h5>}<p className="bb-answer">{marked(part.text, found.words)}</p></section>)}
     </div></div>
 }

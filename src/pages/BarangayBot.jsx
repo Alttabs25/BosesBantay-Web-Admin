@@ -1,24 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowUp, ArrowUpRight, Check, Copy, FileText, MessageCircle, Plus, RotateCcw, Search, SquarePen, ThumbsDown, ThumbsUp, X } from 'lucide-react'
+import { ArrowUp, ArrowUpRight, Check, Copy, MessageCircle, Plus, RotateCcw, Search, SquarePen, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { can } from '../config/permissions'
 import { useAuth } from '../context/AuthContext'
 import Reader from './BarangayBotReader'
 import { titleOf as docTitle } from './BarangayBotDocs'
 import { markRight, saveReason, REASONS, rateAnswer, readDocument, readDocuments, readFixes, readInsights, saveFix, isAnswer, isGapFix, openGaps, sameQuestion } from '../lib/barangayBotData'
-import { documentState, documentsOf, readFaqs, saveFaq, suggest } from '../lib/barangayFaq'
+import { documentsOf, documentState, readFaqs, saveFaq } from '../lib/barangayFaq'
 import { inbox } from '../lib/barangayInbox'
 import { checkAnswer, writtenAnswers } from '../lib/answerRules'
 import { Changes, UpdateWindow } from './BarangayBotUpdate'
-import { DocList, Segments } from './BarangayBotDocs'
+import { DocList } from './BarangayBotDocs'
 import { supabase } from '../lib/supabaseClient'
-import { FaqList, FaqWindow } from './BarangayBotFaq'
-import InboxList, { titleOf } from './BarangayBotInbox'
-import { FixRow, FixWindow } from './BarangayBotFixes'
+import { FaqWindow } from './BarangayBotFaq'
+import InboxList, { docsOf, titleOf } from './BarangayBotInbox'
+import { FixWindow } from './BarangayBotFixes'
 import { JobCard, JobLine } from './BarangayBotJob'
-import { GapWindow, gapPlace, gapStep } from './BarangayBotGaps'
-import { Card, DayBars, Dots, Empty, Guide, HourLine, Mark, Reply, Ribbon, Ring, Rising, Roll, Tabs, calm, plural, seconds } from './BarangayBotParts'
+import { GapWindow } from './BarangayBotGaps'
+import { HourLine, Card, FoundRing, DayBars, Dots, Empty, Guide, Mark, Reply, Ribbon, Roll, Tabs, calm, plural, seconds } from './BarangayBotParts'
 import '@fontsource-variable/geist'
 import './BarangayBot.css'
 
@@ -26,6 +26,7 @@ import './BarangayBot.css'
 // Test questions and document changes go to the Barangay Bot service (bot-v2 in the app repository, port 8765)
 // through the Web Admin's local-only proxy. The Services App runs it on this computer.
 const base = '/api/barangay-bot'
+const TRIAL = '/api/barangay-bot-test' // the test copy of the bot, which only "Test the bot" uses
 const OFF = 'The bot is turned off. Please turn it on in the Services App, then try again.'
 const DONE = { approve: ['approved', 'closed'], close: ['closed'], return: ['returned'], restore: ['restored'] } // the states that mean a step of a line update was done
 const EVERY = 20000 // how often the page reads new questions
@@ -48,7 +49,6 @@ const PART = 8 // answers listed at a time
 const HOLD = 8000 // how long Correct can be undone
 
 const ENOUGH = 3 // asks, before a question or a topic is worth showing
-const MOST = { answered: ['Answered', 'confirmed'], no_answer: ['No answer yet', 'bad'], not_helpful: ['Not helpful', 'warn'] }
 const testsOn = () => { try { return sessionStorage.getItem('bb-tests') === '1' } catch { return false } }
 const TestsSwitch = ({ on, change }) => <label className="bb-tests"><input type="checkbox" checked={on} onChange={event => change(event.target.checked)} /><span>Include staff tests</span></label>
 // Whether staff tests are counted, and how many there were. It sits at the foot of the help panel.
@@ -74,12 +74,15 @@ export default function BarangayBot({ active = true }) {
   const [copied, setCopied] = useState(-1)
   const [insights, setInsights] = useState(null)
   const [tab, setTab] = useState('inbox') // the section on screen
+  const [about, setAbout] = useState('') // the Reports list narrowed to one document
   const [pick, setPick] = useState('inbox') // the selected tab: it moves at once, and the section follows after its short exit
   const [way, setWay] = useState(0) // 1 when moving to a tab on the right, -1 to the left, 0 before the first switch
   const leave = useRef(0)
   const view = useRef(null)
   const [refreshing, setRefreshing] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [hourSpan, setHourSpan] = useState('week') // what Busiest hour counts
+  const [askedSpan, setAskedSpan] = useState('week') // what Questions from residents counts
   const [online, setOnline] = useState(false) // the bot answers
   const [dataError, setDataError] = useState('')
   const [updated, setUpdated] = useState(null)
@@ -87,6 +90,7 @@ export default function BarangayBot({ active = true }) {
   const [chatOpen, setChatOpen] = useState(false)
   const [tried, setTried] = useState({ questions: [], good: [], ready: false }) // questions the bot already answered from the documents as they are now
   const [starters, setStarters] = useState([]) // chosen when the chat opens, so they never move under the pointer
+  const [trial, setTrial] = useState(null) // the first question buttons of the test copy. null: it is not running, so the chat asks the live bot
   const [dropping, setDropping] = useState(false)
   const [tests, setTests] = useState(testsOn) // staff tests are counted, until this browser tab is closed
   function countTests(on) {
@@ -99,8 +103,9 @@ export default function BarangayBot({ active = true }) {
   const [open, setOpen] = useState(null) // the answer being corrected: { item } or { fix }
   const [gap, setGap] = useState(null) // the question being answered: { item } or { fix }
   const [fixes, setFixes] = useState(null)
-  const [faqs, setFaqs] = useState(null) // null: not read yet, or the database does not have the FAQ
-  const [drafts, setDrafts] = useState([]) // answers the bot wrote from the documents, for staff to publish
+  const [published, setFaqs] = useState(null) // answers staff published before. null: not read yet
+  const [usesPublished, setUsesPublished] = useState(true) // false: this bot answers from the documents only, so they are kept but not used
+  const faqs = useMemo(() => published?.filter(faq => usesPublished || faq.problem !== 'faq') ?? null, [published, usesPublished])
   const [meant, setMeant] = useState(null) // what residents ask, grouped by meaning by the bot
   useEffect(() => {
     if (!online) return
@@ -112,11 +117,9 @@ export default function BarangayBot({ active = true }) {
   const plainly = text => (text ?? '').toLowerCase().replace(/[^\p{L}\d]+/gu, ' ').trim()
   const topicNames = new Map((meant?.topics ?? []).filter(item => item.doc).flatMap(item => item.questions.flatMap(row => (row.all ?? [row.question, ...row.also]).map(text => [plainly(text), item.topic]))))
   const label = (question, topic) => topicNames.get(plainly(question)) ?? topic
-  const [entry, setEntry] = useState(null) // the FAQ entry being written: { faq }, { idea } or {}
-  const [faqFind, setFaqFind] = useState('')
+  const [entry, setEntry] = useState(null) // the published answer being changed: { faq }
   const [faqBusy, setFaqBusy] = useState(false)
   const [faqError, setFaqError] = useState('')
-  const [reading, setReading] = useState(null) // the answer open at the side: its id, or its question just after saving
   const [many, setMany] = useState(PART) // how many answers are listed
   const held = useRef(null)
   const undoButton = useRef(null)
@@ -134,13 +137,13 @@ export default function BarangayBot({ active = true }) {
   const busy = useRef(false)
   const working = useRef(false) // a document is being added, approved or removed
 
-  async function call(path, options = {}) {
+  async function call(path, options = {}, root = base) {
     // The service checks the role of the signed-in officer on every request.
     const { data } = await supabase.auth.getSession()
     // status: what the service said. lost: there was no reply, so the step may have been done.
     const problem = (text, more) => Object.assign(new Error(text), more)
     let response
-    try { response = await fetch(base + path, { ...options, headers: { ...options.headers, Authorization: `Bearer ${data.session?.access_token || ''}` } }) }
+    try { response = await fetch(root + path, { ...options, headers: { ...options.headers, Authorization: `Bearer ${data.session?.access_token || ''}` } }) }
     catch (failure) {
       if (failure.name === 'AbortError') throw failure
       throw problem(failure.name === 'TimeoutError' ? 'The bot took too long to reply. Please try again.' : navigator.onLine ? OFF : 'This computer is not connected. Please check the internet, then try again.', { lost: true })
@@ -154,7 +157,6 @@ export default function BarangayBot({ active = true }) {
   }
   // Written answers, for the rules that keep them from contradicting each other.
   const written = writtenAnswers(faqs, fixes)
-  const [problem, setProblem] = useState(null) // why an answer was not approved
   async function refusal(id) {
     const row = faqs?.find(item => item.id === id)
     if (!row) return null
@@ -175,7 +177,7 @@ export default function BarangayBot({ active = true }) {
   function openAnswer(entry) {
     setGap(null); setOpen(null)
     const faq = faqs?.find(item => item.id === entry.id)
-    if (faq) { go('answers'); setEntry({ faq }); return }
+    if (faq) { setEntry({ faq }); return }
     const fix = fixes?.find(item => item.id === entry.id)
     if (fix) (isGapFix(fix) ? setGap : setOpen)({ fix })
   }
@@ -230,7 +232,7 @@ export default function BarangayBot({ active = true }) {
   useEffect(() => { if (tab === 'documents') loadKnowledge() }, [tab, files])
   // Is the bot on? A site without the local proxy answers with a page instead, which also means no.
   async function loadBot() {
-    try { const { max_turns, stop } = await (await fetch(base + '/api/config', { signal: AbortSignal.timeout(5000) })).json(); setMaxTurns(max_turns); setCanStop(Boolean(stop)); setOnline(true); setError(previous => previous === OFF ? '' : previous) }
+    try { const { max_turns, stop, published: uses } = await (await fetch(base + '/api/config', { signal: AbortSignal.timeout(5000) })).json(); setMaxTurns(max_turns); setCanStop(Boolean(stop)); setUsesPublished(uses !== false); setOnline(true); setError(previous => previous === OFF ? '' : previous) }
     catch { setOnline(false) }
   }
   // When the database cannot be reached, what is on screen stays, with the time it was read.
@@ -274,10 +276,9 @@ export default function BarangayBot({ active = true }) {
     clearTimeout(timer); held.current = null; setUndo(null); setChecked(previous => previous.filter(id => !item.ids.includes(id)))
   }
   async function changeFaq(step, ...values) {
-    setProblem(null)
     if (step === 'approve' || step === 'checked') {
       const why = await refusal(values[0])
-      if (why) { setProblem(why); go('answers'); setReading(why.id); return }
+      if (why) { setFaqError([why.text, ...why.lines].join(' ')); return }
     }
     setFaqBusy(true); setFaqError('')
     try { await saveFaq(step, ...values) } catch (failure) { setFaqError(failure.message) }
@@ -305,8 +306,12 @@ export default function BarangayBot({ active = true }) {
   useEffect(() => { if (undo) undoButton.current?.focus() }, [undo])
 
   async function openPaper(event, name, version) {
-    paperFrom.current = event.currentTarget; setPaper({ name, version }); setPaperOpen(true)
+    paperFrom.current = event.currentTarget; setPaperOpen(true)
     setTimeout(() => paperClose.current?.focus(), 50)
+    loadPaper(name, version)
+  }
+  async function loadPaper(name, version) {
+    setPaper({ name, version })
     const same = previous => previous?.name === name && previous.version === version
     try { const sections = await readDocument(name, version); setPaper(previous => same(previous) ? { name, version, sections } : previous) }
     catch (failure) { setPaper(previous => same(previous) ? { name, version, error: failure.message } : previous) }
@@ -337,11 +342,6 @@ export default function BarangayBot({ active = true }) {
   async function copy(text, index) { try { await navigator.clipboard.writeText(text); setCopied(index); setTimeout(() => setCopied(-1), 1500) } catch { /* clipboard blocked */ } }
   // Nothing is suggested before the bot has answered it from the approved documents. After a document changes, the bot tries the questions again.
   const counts = meant && (!meant.tests || tests) ? meant : null // groups made only from tests are numbers only while tests are counted
-  // Asked at least a few times; the ones that still need a good answer first, then by how often and how lately.
-  const most = (counts?.topics ?? []).flatMap(item => item.questions.map(row => ({ ...row, topic: item.topic }))).filter(row => row.count >= ENOUGH)
-    .sort((a, b) => (a.status === 'answered') - (b.status === 'answered') || (b.score ?? b.count) - (a.score ?? a.count)).slice(0, 6)
-  const rising = meant && !meant.tests && !tests ? { ready: meant.topics.some(item => item.before > 0),
-    topics: meant.topics.filter(item => item.doc && item.week > item.before).sort((a, b) => (b.week - b.before) - (a.week - a.before)).slice(0, 3).map(item => ({ topic: item.topic, count: item.week, before: item.before })) } : insights?.rising
   const people = insights?.asked?.map(item => item.question) ?? [], topicAsk = topic => meant?.topics.find(item => item.topic === topic)?.questions[0].question ?? insights?.asked?.find(item => item.topic === topic)?.question ?? ABOUT[topic] ?? `What can you tell me about ${topic}?`
   const candidates = JSON.stringify([...new Set([...people, ...(insights?.rising.topics.map(item => topicAsk(item.topic)) ?? [])])].slice(0, 12))
   const library = JSON.stringify(files?.filter(file => file.status === 'approved').map(file => file.name) ?? [])
@@ -360,42 +360,13 @@ export default function BarangayBot({ active = true }) {
     return () => { stop = true; clearTimeout(timer) }
   }, [active, online, library, candidates]) // eslint-disable-line react-hooks/exhaustive-deps
   const examples = [...(insights?.asked ?? []).filter(item => tried.good.includes(item.question)), ...tried.questions.filter(question => !people.includes(question)).map(question => ({ question }))].slice(0, 4)
-  // Drafts come from the bot, so they show while it is on. It writes them in the background, so the list is read again until it is complete.
-  useEffect(() => {
-    if (!active || !online || library === '[]') { setDrafts([]); return }
-    let stop = false, timer, tries = 0
-    async function load() {
-      try {
-        const found = await (await call('/api/drafts')).json()
-        if (stop) return
-        setDrafts(found.drafts ?? [])
-        if (found.ready === false && ++tries < 60) timer = setTimeout(load, 5000)
-      } catch { if (!stop) setDrafts([]) } // an older bot does not have them
-    }
-    load()
-    return () => { stop = true; clearTimeout(timer) }
-  }, [active, online, library]) // eslint-disable-line react-hooks/exhaustive-deps
-  async function post(path, question, more) {
-    return (await call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question, ...more }) })).json()
-  }
-  async function dismiss(question) {
-    setFaqError('')
-    try { await post('/api/drafts/dismiss', question); setDrafts(previous => previous.filter(draft => draft.question !== question)) }
-    catch (failure) { setFaqError(failure.message) }
-  }
-  /** Opens the FAQ window with a Tagalog version of an entry, for staff to check before it is saved. */
-  async function addTagalog(faq) {
-    setFaqBusy(true); setFaqError('')
-    try { const found = await post('/api/tagalog', faq.question, { answer: faq.answer }); setEntry({ idea: { q: found.question, topic: faq.topic, answer: found.answer, doc: faq.faq_doc ?? '' }, again: Date.now() }) }
-    catch (failure) { setFaqError(failure.message) } finally { setFaqBusy(false) }
-  }
   // While the chat waits for its first question, new ones are added at the end, and one that lost its document goes away.
   const known = examples.map(item => item.question).join('\n')
   useEffect(() => { setStarters(previous => { const kept = previous.filter(item => tried.good.includes(item.question) || tried.questions.includes(item.question)); return [...kept, ...examples.filter(item => !kept.some(other => other.question === item.question))].slice(0, 4) }) }, [known]) // eslint-disable-line react-hooks/exhaustive-deps
   /** Questions to ask next, which the same documents can answer. They come after the answer. An older bot does not have them, so nothing shows. */
   async function suggestNext(id) {
     try {
-      const next = await (await call('/api/next', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) })).json()
+      const next = await (await call('/api/next', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }, trial ? TRIAL : base)).json()
       if (Array.isArray(next)) setMessages(previous => previous.map(message => message.id === id ? { ...message, next } : message))
     } catch { /* the answer is complete without them */ }
   }
@@ -414,12 +385,6 @@ export default function BarangayBot({ active = true }) {
   function unlike(id) {
     if (!likes.current.has(id)) return
     clearTimeout(likes.current.get(id)); likes.current.delete(id); mark(id, { rated: undefined, liking: false })
-  }
-  /** "3 likes from residents, 1 from staff". Staff likes show only while staff tests are counted. */
-  function likesOf(...questions) {
-    const found = (insights?.likes ?? []).filter(item => questions.some(question => sameQuestion(question, item.question)))
-    const residents = found.filter(item => item.resident).length, staff = tests ? found.length - residents : 0
-    return [residents && `${plural(residents, 'like')} from residents`, staff && `${residents ? staff : plural(staff, 'like')} from staff`].filter(Boolean).join(', ')
   }
   /** Sends the Dislike with its reason. Nothing is saved before this, so a wrong click costs nothing. */
   async function report(id, reason) {
@@ -440,8 +405,8 @@ export default function BarangayBot({ active = true }) {
   /** Where a sent report is now, from what the database says. */
   function progress(id, question) {
     const waiting = checks.find(item => item.ids.includes(id))
-    if (waiting) return { text: 'It is waiting in To fix.', item: waiting }
-    if (insights?.missed_rows?.some(row => row.id === id)) return { text: 'It is in To fix, under "Questions with no answer".' }
+    if (waiting) return { text: 'It is waiting in Reports.', item: waiting }
+    if (insights?.missed_rows?.some(row => row.id === id)) return { text: 'It is in Reports, under "No answer".' }
     const fix = (fixes ?? []).find(entry => sameQuestion(entry.question, question))
     if (fix?.status === 'open') return { text: fix.answer && !fix.approved ? 'A correction is written and waits for approval.' : 'It is being fixed.', fix }
     if (fix?.status === 'fixed') return { text: 'Fixed. The bot was asked again and now gives the corrected answer. Ask again to see it.' }
@@ -457,7 +422,7 @@ export default function BarangayBot({ active = true }) {
     const history = earlier.map(message => ({ role: message.role, content: message.text }))
     setMessages([...earlier, { role: 'user', text: question }, { role: 'assistant', text: '' }])
     try {
-      const response = await call('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question, history }) })
+      const response = await call('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question, history }) }, trial ? TRIAL : base)
       const id = response.headers.get('X-Question-Id') || ''
       setMessages(previous => [...previous.slice(0, -1), { role: 'assistant', text: '', id }])
       const reader = response.body.getReader(), decoder = new TextDecoder()
@@ -478,7 +443,8 @@ export default function BarangayBot({ active = true }) {
   function submit(event) { event.preventDefault(); if (!input.trim() || busy.current || full) return; const question = input.trim(); setInput(''); ask(question) }
   function newChat() { if (busy.current) return; setMessages([]); setInput(''); setError(''); setStarters(examples) }
 
-  function go(next, show = 'all') {
+  function go(next, show = 'all', doc = '') {
+    setAbout(doc)
     const order = tabs.map(([key]) => key)
     clearTimeout(leave.current)
     setOnly(show); setMany(PART)
@@ -489,8 +455,13 @@ export default function BarangayBot({ active = true }) {
   // On a phone the tabs stay in reach while scrolling, so a new section must start from its top.
   useEffect(() => { if (way && view.current.getBoundingClientRect().top < 76) view.current.scrollIntoView({ block: 'start' }) }, [tab, way])
   function openChat(event) { opener.current = event.currentTarget; setStarters(examples); setChatOpen(true) }
-  /** Opens the test chat and asks one question from a clean start, so earlier messages cannot help the bot. */
-  function tryIt(event, question) { if (busy.current) return; openChat(event); ask(question, []) }
+  // Looked for each time the chat opens, as the test copy may have been started or stopped since.
+  useEffect(() => {
+    if (!chatOpen) return
+    let here = true
+    call('/api/buttons', { signal: AbortSignal.timeout(8000) }, TRIAL).then(response => response.json()).then(found => here && setTrial(Array.isArray(found) ? found : null), () => here && setTrial(null))
+    return () => { here = false }
+  }, [chatOpen]) // eslint-disable-line react-hooks/exhaustive-deps
   function closeChat() { setChatOpen(false); opener.current?.focus() }
   useEffect(() => { if (chatOpen) field.current?.focus({ preventScroll: true }) }, [chatOpen])
 
@@ -573,9 +544,9 @@ export default function BarangayBot({ active = true }) {
     for (const [index, item] of list.entries()) {
       if (mine !== checking.current) return
       setJob(previous => ({ ...previous, title: 'Approved. Checking unanswered questions', text: `Asking the bot question ${index + 1} of ${list.length}.`, count: [index, list.length] }))
-      try { if ((await askOnce(item.q)).answered) now++ } catch { if (mine === checking.current) finish('Document approved', 'The bot could not be asked the unanswered questions again. Please try them under "Questions with no answer" in To fix.'); return }
+      try { if ((await askOnce(item.q)).answered) now++ } catch { if (mine === checking.current) finish('Document approved', 'The bot could not be asked the unanswered questions again. Please try them under "No answer" in Reports.'); return }
     }
-    if (mine === checking.current) finish('Document approved', `The bot now answers ${now} of ${plural(list.length, 'question')} that had no answer. Open "Questions with no answer" in To fix to check and approve them.`)
+    if (mine === checking.current) finish('Document approved', `The bot now answers ${now} of ${plural(list.length, 'question')} that had no answer. Open "No answer" in Reports to check and approve them.`)
   }
   async function remove(name) {
     if (working.current) return
@@ -599,35 +570,26 @@ export default function BarangayBot({ active = true }) {
   const unanswered = insights ? insights.outcomes.not_in_documents + insights.outcomes.failed : 0
   const speed = insights?.speed.median
   const found = insights?.answered_rate ?? null
-  const faqShown = faqs?.filter(faq => faq.approved && !faq.faq_hidden) ?? [], faqHidden = faqs?.filter(faq => faq.faq_hidden) ?? []
-  const work = inbox({ checks, missing, fixes: fixes ?? [], cleared, faqs: faqs ?? [], files, ideas: suggest(insights?.popular, faqs, files), drafts: faqs ? drafts : [] }, isGapFix)
-  // Corrected answers residents get, which are not in the FAQ already.
-  const corrected = (fixes ?? []).filter(fix => fix.approved && fix.answer && fix.status !== 'right' && !faqs?.some(faq => faq.id === fix.id) && !documentState(fix, files))
-    .filter(fix => `${fix.topic} ${fix.question} ${fix.answer}`.toLowerCase().includes(faqFind.trim().toLowerCase()))
-  // The work, by what this officer has to do. Suggestions are optional, so they are not counted.
+  const faqShown = faqs?.filter(faq => faq.approved && !faq.faq_hidden) ?? []
+  const work = inbox({ checks, missing, fixes: fixes ?? [], cleared, faqs: faqs ?? [], files }, isGapFix)
+  // The work, by what this officer has to do.
   const approver = allowed('approve')
-  const optional = work.todo.filter(entry => entry.type === 'idea' || entry.type === 'suggested')
   const noAnswer = work.todo.filter(entry => entry.type === 'gap') // only counted, unless somebody reported it
   const reported = work.todo.filter(entry => entry.type === 'check' || (entry.type === 'gap' && entry.item.reported))
   const byResident = entry => entry.type === 'check' ? !entry.item.test : entry.item.reportedByResident
-  const started = work.todo.filter(entry => !optional.includes(entry) && !noAnswer.includes(entry) && !reported.includes(entry))
-  const groups = [
-    ['Reported by residents', 'Say the answer is right, or fix it.', reported.filter(byResident)],
-    ['Reported in staff tests', 'Marked as not helpful by staff, not by residents.', reported.filter(entry => !byResident(entry))],
-    ['Approve these', 'Staff wrote them. Residents get them after you approve.', approver ? work.waiting : []],
-    ['Finish these', 'Staff started these, or their document changed.', started],
-  ].filter(([, , entries]) => entries.length)
-  const needed = groups.flatMap(([, , entries]) => entries), mine = needed.length, away = approver ? 0 : work.waiting.length
+  const started = work.todo.filter(entry => !noAnswer.includes(entry) && !reported.includes(entry))
+  // One list, in the order to work through it: what residents reported, staff tests, what waits for this officer, then what was started.
+  const needed = [...reported.filter(byResident), ...reported.filter(entry => !byResident(entry)), ...(approver ? work.waiting : []), ...started]
+  const mine = needed.length, away = approver ? 0 : work.waiting.length
   const dated = needed.map(entry => entry.at).filter(Boolean), oldest = dated.length ? Math.min(...dated) : 0 // a draft has no date
   const tabs = [
-    ['inbox', 'To fix', mine],
-    ['answers', 'Answers', 0],
+    ['inbox', 'Reports', mine],
     ['documents', 'Documents', waiting.length],
     ['overview', 'Overview'],
   ]
   // The answers residents get that rest on one document. They stop being used when it is changed or removed.
   const usedBy = name => [...faqShown, ...(fixes ?? []).filter(fix => fix.approved && fix.answer && fix.status !== 'right' && !faqs?.some(faq => faq.id === fix.id))].filter(row => documentsOf(row).includes(name))
-  const warning = name => { const used = usedBy(name); return used.length ? ` ${plural(used.length, 'answer')} from staff ${used.length === 1 ? 'uses' : 'use'} this document: ${used.slice(0, 3).map(row => `"${row.question}"`).join(', ')}${used.length > 3 ? ' and others' : ''}. ${used.length === 1 ? 'It stops' : 'They stop'} being used until checked in To fix.` : '' }
+  const warning = name => { const used = usedBy(name); return used.length ? ` ${plural(used.length, 'answer')} from staff ${used.length === 1 ? 'uses' : 'use'} this document: ${used.slice(0, 3).map(row => `"${row.question}"`).join(', ')}${used.length > 3 ? ' and others' : ''}. ${used.length === 1 ? 'It stops' : 'They stop'} being used until checked in Reports.` : '' }
   /** The document behind it changed, and staff say the answer still holds. Without the document it is kept as an FAQ answer of its own. */
   async function keep(fix, removed) {
     setFaqBusy(true); setFaqError('')
@@ -663,13 +625,16 @@ export default function BarangayBot({ active = true }) {
   const picker = <input type="file" className="bb-sr" disabled={adding} accept=".pdf,.txt,.md" onChange={event => { const file = event.target.files[0]; event.target.value = ''; upload(file) }} />
   const clock = updated && `Updated ${updated.toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })}`
   const uploadButton = (label, className = 'bb-btn') => allowed('create') && <label className={`${className} bb-tip${adding ? ' off' : ''}`} data-tip={adding ? 'Please wait for the current document' : label}><Plus size={16} aria-hidden="true" /><span>{label}</span>{picker}</label>
-  const noData = <Empty title="The numbers could not be loaded">{dataError || 'Please refresh this page.'}</Empty>
+  const tryAgain = <><br /><button type="button" className="bb-retry" onClick={refresh} disabled={refreshing}>Try again</button></>
+  const noData = <Empty title={tab === 'inbox' ? 'The reports could not be loaded' : 'The numbers could not be loaded'}>{dataError || 'Please refresh this page.'}{tryAgain}</Empty>
+  const ghosts = <div className="bb-ghosts" role="status" aria-label="Loading"><i className="bb-ghost" /><i className="bb-ghost" /><i className="bb-ghost" /></div>
 
-  const dots = Math.max(1, Math.ceil((insights?.total ?? 0) / 160)) // questions for each dot, so a busy week still fits
+  const inSpan = insights?.counts_by?.[askedSpan] ?? { total: insights?.total ?? 0, answered: insights?.outcomes.answered ?? 0, unanswered, after_hours: insights?.after_hours ?? 0 }
+  const spanName = { day: 'today', week: 'this week', month: 'this month' }
+  const dots = Math.max(1, Math.ceil(inSpan.total / 160)) // questions for each dot, so a busy week still fits
+  const spanSwitch = (value, set) => <div className="bb-filter bb-span" role="group" aria-label="Count">{[['day', 'D', 'Today'], ['week', 'W', 'Last 7 days'], ['month', 'M', 'Last 30 days']].map(([key, letter, name]) => <button type="button" key={key} aria-label={name} title={name} aria-pressed={value === key} onClick={() => set(key)}>{letter}</button>)}</div>
   const helped = insights?.today.total ? Math.round(100 * (insights.today.total - insights.today.not_helped) / insights.today.total) : null
-  const change = helped == null || found == null || Math.abs(helped - found) < 5 ? 'today' : helped > found ? 'better today' : 'lower today' // a few points is not a change
-  const sees = { inbox: ['To fix', 'Answers residents reported as not helpful, and fixes to finish.'],
-    answers: ['Answers', 'What residents are told. The bot gives these before it looks in the documents.'],
+  const sees = { inbox: ['Reports', 'Answers that were disliked or need a fix, and questions with no answer.'],
     documents: ['Documents', 'The bot answers only from approved documents.'],
     overview: ['Overview', 'What residents asked this week, and what still needs work.'] }[tab]
 
@@ -682,16 +647,34 @@ export default function BarangayBot({ active = true }) {
   const toFix = checks.filter(item => item.q && item.id !== open?.item?.id && item.q.toLowerCase() !== (open?.item?.q ?? open?.fix?.question ?? lineFix?.question ?? '').toLowerCase()), nextOne = toFix[0]
   const more = count => count > many && <button type="button" className="bb-btn small bb-more" onClick={() => setMany(many + PART)}>Show more ({count - many} left)</button>
   const state = only === 'gaps' ? 'gaps' : only === 'done' ? 'done' : only === 'waiting' && !approver ? 'waiting' : 'todo'
-  const listed = { todo: needed, gaps: noAnswer }[state] ?? work[state]
-  const inboxList = entries => <InboxList entries={entries} label={label} mayApprove={approver} mayAdd={allowed('create')} canFix={Boolean(fixes)} busy={faqBusy}
-    onFix={setOpen} onGap={setGap} onRight={correct} onFaq={changeFaq} onKeep={keep} onDismiss={dismiss} onEdit={faq => setEntry({ faq })} onPublish={idea => setEntry({ idea })} />
+  const inState = { todo: needed, gaps: noAnswer }[state] ?? work[state]
+  const listed = about ? inState.filter(entry => docsOf(entry).includes(about)) : inState
+  const addDocument = uploadButton('Upload a document', 'bb-btn small')
+  // A row on Overview opens that very item, not only the list.
+  const openEntry = entry => { go('inbox'); if (entry.type === 'fix') (entry.gap ? setGap : setOpen)({ fix: entry.fix }) }
+  const inboxList = entries => <InboxList entries={entries} label={label} mayApprove={approver} canFix={Boolean(fixes)} busy={faqBusy}
+    onFix={setOpen} onGap={setGap} onRight={correct} onFaq={changeFaq} onKeep={keep} onEdit={faq => setEntry({ faq })} onRead={openPaper} addDocument={addDocument} />
+  // Overview cards. The same question is one row, with how many times it came in.
+  const once = entries => [...entries.reduce((rows, entry) => { const name = titleOf(entry), key = name.trim().toLowerCase(), row = rows.get(key)
+    if (row) row.times += entry.count ?? 1; else rows.set(key, { entry, name, times: entry.count ?? 1 })
+    return rows }, new Map()).values()]
+  const why = ({ type, gap, item }) => type === 'check' ? ['bad', 'Disliked answer'] : type === 'gap' ? ['bad', 'No answer'] : type === 'draft' ? ['warn', 'Waiting for approval']
+    : type === 'old' || type === 'stale' ? ['warn', 'Its document changed'] : gap ? ['', 'No answer, started'] : item?.a ? ['bad', 'Disliked answer'] : ['', 'Started, not finished']
+  const pressRow = entry => { openEntry(entry); if (entry.type === 'gap') setGap({ item: entry.item }); else if (entry.type === 'check' && entry.item.q && fixes) setOpen({ item: entry.item }) }
+  const rows = list => <ol className="bb-rows bb-next">{list.map(([key, name, tone, note, run]) => <li key={key}><button type="button" title={name} onClick={run}><span><strong>{name}</strong><em className={tone}>{note}</em></span></button></li>)}</ol>
+  const toDoRows = once(needed).slice(0, waiting.length ? 1 : 2).map(({ entry, name, times }) => [entry.key, name, why(entry)[0], `${why(entry)[1]}${times > 1 ? `, ${times} times` : ''}`, () => pressRow(entry)])
+  if (waiting.length) toDoRows.push(['documents', plural(waiting.length, 'document') + ' to approve', 'warn', docTitle(waiting[0].name), () => go('documents')])
+  const unansweredRows = once(noAnswer)
+  const grouped = counts?.topics.filter(item => item.count >= ENOUGH) ?? [] // questions grouped by meaning, when there are enough
+  const ranked = (grouped.length ? grouped : topics).slice(0, 4)
   const when = (ts, style) => new Date(ts * 1000).toLocaleString('en', style)
   const stateNow = ({ name, version }) => {
     const file = files?.find(entry => entry.name === name), shown = version ?? file?.inUse ?? file?.waiting
     return !file ? null : shown && shown === file.inUse ? 'In use' : shown && shown === file.waiting ? 'Waiting for approval' : 'Not in use'
   }
   const documentRows = rows => <DocList search={<label className="bb-search"><Search size={15} aria-hidden="true" /><input value={find} onChange={event => setFind(event.target.value)} placeholder="Search documents" aria-label="Search documents" /></label>} files={rows} bot={knowledge} open={docOpen} onOpen={setDocOpen} used={name => usedBy(name).length} busy={adding}
-    may={{ approve: allowed('approve'), add: allowed('create'), remove: allowed('delete') }} onRead={openPaper} onApprove={askApprove} onUse={askUse} onAdd={(file, name) => upload(file, false, name)} onStop={canStop ? askStop : null} onDownload={download} onRemove={askRemove} />
+    may={{ approve: allowed('approve'), add: allowed('create'), remove: allowed('delete') }} reports={name => needed.filter(entry => docsOf(entry).includes(name)).length} onReports={name => go('inbox', 'all', name)}
+    changes={name => (updates ?? []).filter(update => update.data.name === name)} change={{ mayApprove: allowed('approve'), ask: tryVersion, onStep: updateStep }} onRead={openPaper} onApprove={askApprove} onUse={askUse} onAdd={(file, name) => upload(file, false, name)} onStop={canStop ? askStop : null} onDownload={download} onRemove={askRemove} />
   // Waiting ones first, as they need somebody.
   const ordered = [...shown].sort((a, b) => Boolean(b.waiting ?? b.status === 'pending') - Boolean(a.waiting ?? a.status === 'pending'))
 
@@ -709,78 +692,65 @@ export default function BarangayBot({ active = true }) {
     </div>
 
     <div className={`bb-view${way ? ' moved' : ''}${pick === tab ? '' : ' out'}`} style={{ '--way': way }} ref={view} id="bb-view" role="tabpanel" aria-labelledby={`bb-tab-${tab}`} key={tab}>
-      {!insights && tab !== 'documents' && (loading ? <div className="bb-board" role="status" aria-label="Loading">{['hero', 'line', 'days', 'quarter', 'quarter', 'quarter', 'quarter'].map((kind, index) => <i key={index} className={`bb-ghost ${kind}`} />)}</div> : <Card>{noData}</Card>)}
+      {!insights && tab !== 'documents' && (loading ? tab === 'inbox' ? <Card>{ghosts}</Card> : <div className="bb-board" role="status" aria-label="Loading">{['hero', 'line', 'days', 'quarter', 'quarter', 'quarter', 'quarter'].map((kind, index) => <i key={index} className={`bb-ghost ${kind}`} />)}</div> : <Card>{noData}</Card>)}
 
 
       {insights && tab === 'overview' && <div className="bb-board">
-        <Card className="hero" over={dots > 1 ? `This week, one dot for every ${dots} questions` : 'This week, one dot for each question'} title="Questions from residents">
+        <Card className="hero" over={`${{ day: 'Today', week: 'This week', month: 'This month' }[askedSpan]}, one dot for ${dots > 1 ? `every ${dots} questions` : 'each question'}`} title="Questions from residents">
+          {spanSwitch(askedSpan, setAskedSpan)}
           <Ribbon online={online || loading} />
-          <div className="bb-hero"><p className="bb-figure"><strong><Roll value={insights.total} /></strong></p>
-            <dl><div><dt><Mark className="start" tip="Filled dots: the bot answered"><i className="bb-dot" aria-hidden="true" />Answered</Mark></dt><dd>{insights.outcomes.answered}</dd></div><div><dt><Mark className="start link" tip="Hollow dots: see the list" onClick={() => go('inbox', 'gaps')}><i className="bb-dot open" aria-hidden="true" />Not answered</Mark></dt><dd>{unanswered}</dd></div></dl></div>
-          <Dots total={insights.outcomes.answered + unanswered} filled={insights.outcomes.answered} each={dots} onOpen={() => go('inbox', 'gaps')} />
-          <p className="bb-sub">{!insights.total ? 'No questions yet this week' : <><b>{insights.today.total}</b> came in today. <Mark className="start" tip="Stripes: the hall is closed"><i className="bb-key" aria-hidden="true" /><b>{insights.after_hours}</b></Mark> came in while the hall was closed.</>}</p>
+          <div className="bb-hero"><p className="bb-figure"><strong><Roll value={inSpan.total} /></strong></p>
+            <dl><div><dt><Mark className="start" tip="Filled dots: the bot answered"><i className="bb-dot" aria-hidden="true" />Answered</Mark></dt><dd>{inSpan.answered}</dd></div><div><dt><Mark className="start link" tip="Hollow dots: see the list" onClick={() => go('inbox', 'gaps')}><i className="bb-dot open" aria-hidden="true" />Not answered</Mark></dt><dd>{inSpan.unanswered}</dd></div></dl></div>
+          <Dots key={askedSpan} total={inSpan.answered + inSpan.unanswered} filled={inSpan.answered} each={dots} onOpen={() => go('inbox', 'gaps')} />
+          <p className="bb-sub">{!inSpan.total ? `No questions yet ${spanName[askedSpan]}` : <>{askedSpan !== 'day' && <><b>{insights.today.total}</b> came in today. </>}<Mark className="start" tip="Stripes: the hall is closed"><i className="bb-key" aria-hidden="true" /><b>{inSpan.after_hours}</b></Mark> came in while the hall was closed.</>}</p>
         </Card>
-        <Card className="line" title="Busiest hour"><HourLine hours={insights.hours} open={insights.open_hours} /></Card>
+        <Card className="line" title="Busiest hour">
+          {spanSwitch(hourSpan, setHourSpan)}
+          <HourLine key={hourSpan} hours={insights.hours_by?.[hourSpan] ?? insights.hours} when={spanName[hourSpan]} open={insights.open_hours} />
+        </Card>
         <Card className="days" title="Last 7 days"><DayBars daily={insights.daily} since={insights.since} /></Card>
 
-        <Card className="quarter" title="Asked more this week">
-          {rising.topics.length ? <Rising topics={rising.topics} disabled={sending} canAsk={topic => tried.good.includes(topicAsk(topic))} onAsk={(event, topic) => tryIt(event, topicAsk(topic))} />
-              : rising.ready ? <Empty title="No topic went up">Residents asked about the same as last week.</Empty>
-                : <Empty title="Still collecting">This needs two weeks of questions to compare.</Empty>}
+        <Card className="quarter" title="No answer yet" actions={[['See all questions with no answer', ArrowUpRight, () => go('inbox', 'gaps')]]}>
+          {unansweredRows.length ? <><p className="bb-sub bb-clear">Not in your documents. Press one to answer it.</p>{rows(unansweredRows.slice(0, 2).map(({ entry, name, times }) => [entry.key, name, '', `Asked ${times === 1 ? 'once' : `${times} times`}`, () => pressRow(entry)]))}</>
+            : <Empty title="Nothing is missing">Every question had an answer.</Empty>}
         </Card>
         <Card className="quarter" title="Answers found this week">
-          <Ring percent={insights.answered_rate} inner={helped}><strong>{helped == null ? '–' : `${helped}%`}</strong><span><i className="bb-inner-key" aria-hidden="true" />{change}</span><strong>{speed == null ? '–' : `${seconds(speed)} sec`}</strong><span>usual wait</span></Ring>
+          <p className="bb-sub">{found == null ? 'No questions yet' : plural(insights.outcomes.answered + unanswered, 'question')}</p>
+          <div className="bb-found">
+            <FoundRing found={found} />
+            <dl className="bb-split"><div><dd>{insights.outcomes.answered}</dd><dt><i className="yes" aria-hidden="true" />Found</dt></div><div><dd>{unanswered}</dd><dt><i className="no" aria-hidden="true" />Not found</dt></div></dl>
+          </div>
+          <dl className="bb-foot"><div><dt>Found today</dt><dd>{helped == null ? '–' : `${helped}%`}</dd></div><div><dt>Usual wait</dt><dd>{speed == null ? '–' : `${seconds(speed)} sec`}</dd></div></dl>
         </Card>
         <Card className="quarter" title="Most asked topics">
-          {counts?.topics.some(item => item.count >= ENOUGH) ? <><ol className="bb-rows">{counts.topics.filter(item => item.count >= ENOUGH).slice(0, 4).map(item => <li key={item.topic}><button type="button" onClick={() => go('answers')}><span><strong>{item.topic}</strong></span><b>{item.count}</b></button></li>)}</ol>{counts.tests && <p className="bb-sub">Staff tests only so far.</p>}</>
-          : topics.length ? <ol className="bb-topics">{topics.slice(0, 4).map((item, index) => { const missed = item.missed ?? 0; return <li key={item.topic}><span>{item.topic}</span><b>{missed > 0 && <Mark tip={`Hollow: ${missed} not answered`}><i className="bb-dot open" aria-hidden="true" />{missed}</Mark>}{item.count}</b><div><i style={{ width: `${100 * (item.count - missed) / topics[0].count}%`, animationDelay: `${300 + index * 80}ms` }} />{missed > 0 && <s style={{ width: `${100 * missed / topics[0].count}%` }} />}</div></li> })}</ol> : <Empty title="No questions yet">Topics will appear here once residents ask.</Empty>}
+          {ranked.length ? <><ol className="bb-topasks">{ranked.map(({ topic, count }) => <li key={topic}><span title={topic}>{topic}</span><b>{count}</b></li>)}</ol>{grouped.length > 0 && counts.tests && <p className="bb-sub">Staff tests only so far.</p>}</>
+            : <Empty title="No questions yet">Topics will appear here once residents ask.</Empty>}
         </Card>
-        <Card className="quarter" title="Waiting for you" actions={[['Open To fix', ArrowUpRight, () => go('inbox')]]}>
-          {mine + away ? <><p className="bb-sub bb-clear"><b>{mine}</b> need you{away > 0 && <>, <b>{away}</b> waiting for the Captain</>}.{oldest > 0 && ` The oldest is from ${when(oldest / 1000, { month: 'short', day: 'numeric' })}.`}</p>
-            <ol className="bb-rows bb-next">{needed.slice(0, 2).map(entry => <li key={entry.key}><button type="button" onClick={() => go('inbox')}><span><strong>{titleOf(entry)}</strong></span></button></li>)}</ol></>
-            : <Empty title="Nothing needs you">Reported answers will appear in To fix.</Empty>}
+        <Card className="quarter" title="Do next" actions={[['Open Reports', ArrowUpRight, () => go('inbox')]]}>
+          {toDoRows.length ? <><p className="bb-sub bb-clear"><b>{mine}</b> {mine === 1 ? 'report needs' : 'reports need'} you{away > 0 && <>, <b>{away}</b> with the Captain</>}.{oldest > 0 && ` Oldest: ${when(oldest / 1000, { month: 'short', day: 'numeric' })}.`}</p>{rows(toDoRows)}</>
+            : <Empty title="Nothing needs you">{away > 0 ? `${away} waiting for the Captain.` : 'Reported answers will appear in Reports.'}</Empty>}
         </Card>
       </div>}
 
       {insights && tab === 'inbox' && section(
-        state === 'todo' ? 'To fix' : state === 'gaps' ? 'Questions with no answer' : state === 'waiting' ? 'Waiting for the Captain' : 'Done',
-        filters([['all', 'To fix', mine], ...(approver ? [] : [['waiting', 'Waiting for the Captain', away]]), ['done', 'Done', work.done.length]]),
-        <>{undo && <p className="bb-note bb-undo" role="status"><span>Marked as right.</span><button type="button" ref={undoButton} onClick={takeBack}>Undo</button></p>}
-          {state === 'todo' && changes('Document changes', toDo, 'Approve a change, then ask the bot again and close it.')}
-          {state === 'todo' ? groups.map(([title, note, entries]) => { const here = entries.filter(entry => listed.indexOf(entry) < many)
-            return here.length > 0 && <div className="bb-step" key={title}><h4>{title} <b>{entries.length}</b></h4><p>{note}</p>{inboxList(here)}</div> })
-            : inboxList(listed.slice(0, many))}
-          {more(listed.length)}
-          {!listed.length && !(state === 'todo' && updates?.some(toDo)) && <Empty title={{ todo: 'Nothing needs you', gaps: 'No open questions', waiting: 'Nothing is waiting', done: 'Nothing done yet' }[state]}>{{ todo: 'Answers that residents report will appear here.', gaps: 'Questions the bot could not answer will be listed here.', waiting: 'Answers you sent for approval will appear here.', done: 'What was finished will appear here.' }[state]}</Empty>}
-          </>,
+        state === 'gaps' ? 'Questions with no answer' : state === 'waiting' ? 'Waiting for the Captain' : state === 'done' ? 'Done' : 'Open reports',
+        filters([['all', 'Open', mine], ['gaps', 'No answer', noAnswer.length], ...(approver ? [] : [['waiting', 'Waiting for the Captain', away]]), ['done', 'Done', work.done.length]]),
         <>{[checkError, faqError].filter(Boolean).map(text => <p key={text} className="bb-note bad" role="alert">{text}</p>)}
-          {state !== 'gaps' && noAnswer.length > 0 && <Card title="Questions with no answer"><p className="bb-sub">The bot could not answer <b>{plural(noAnswer.length, 'question')}</b> in the last 14 days. Nothing is required, but they show what the documents miss.</p><button type="button" className="bb-btn small" onClick={() => go('inbox', 'gaps')}>See the list</button></Card>}
-          <Card title="Documents to compare with"><div className="bb-papers">{files?.filter(file => file.status === 'approved').map(({ name }) => <button type="button" className="bb-btn small" key={name} title={name} onClick={event => openPaper(event, name)}><FileText size={15} aria-hidden="true" /><span>{name}</span></button>)}</div></Card></>)}
-
-      {insights && tab === 'answers' && section(
-        'Answers', false,
-        <div className="bb-answers">
-          <div className="bb-tools"><Segments items={[['all', 'Published', faqShown.length + corrected.length], ['hidden', 'Hidden', faqHidden.length]]} value={only === 'hidden' ? 'hidden' : 'all'} onChange={key => { setOnly(key); setMany(PART) }} /><label className="bb-search"><Search size={15} aria-hidden="true" /><input type="search" value={faqFind} onChange={event => setFaqFind(event.target.value)} placeholder="Search answers" aria-label="Search answers" /></label>{faqs && allowed('create') && <button type="button" className="bb-btn main small" onClick={() => setEntry({})}><Plus size={15} aria-hidden="true" />Add</button>}</div>
-          {faqError && <p className="bb-note bad" role="alert">{faqError}</p>}
-          {!faqs && <Empty title="The FAQ is not turned on yet">It needs a database update before questions can be added.</Empty>}
-          {faqs && (only === 'hidden' || faqShown.length > 0 || !corrected.length) && <FaqList key={only} likes={likesOf} faqs={only === 'hidden' ? faqHidden : faqShown} all={faqs} files={files} find={faqFind} sorting={only !== 'hidden'} busy={faqBusy} mayApprove={allowed('approve')} reading={reading} setReading={setReading} tryOn={tryVersion} problem={problem} written={written} names={files?.filter(file => file.status === 'approved').map(file => file.name) ?? []} onEdit={(faq, back) => setEntry({ faq, back: back ? faq.id : null })} onAct={changeFaq} onTagalog={online && allowed('create') ? addTagalog : null}
-            onRemove={faq => setConfirm({ title: 'Remove this question?', message: faq.problem === 'faq' ? 'It will be deleted, and the bot will answer from the documents again. This cannot be undone.' : 'It will leave the FAQ. The bot keeps using this answer, because it corrects a wrong one.', label: 'Remove', danger: true, run: () => changeFaq('remove', faq.id) })}
-            empty={only === 'hidden' ? <Empty title="Nothing is hidden">Hidden questions stay here until you show or remove them.</Empty> : <Empty title="No questions yet">Add one, or publish a suggested one below.</Empty>} />}
-          {only !== 'hidden' && corrected.length > 0 && <div className="bb-group"><h4>Corrected answers</h4><ul>{corrected.map(fix => isGapFix(fix)
-            ? <FixRow key={fix.id} fix={{ ...fix, topic: label(fix.question, fix.topic) }} place={gapPlace} say={gapStep} mayApprove={allowed('approve')} onOpen={() => setGap({ fix })} />
-            : <FixRow key={fix.id} fix={{ ...fix, topic: label(fix.question, fix.topic) }} mayApprove={allowed('approve')} onOpen={() => setOpen({ fix })} />)}</ul></div>}
-          {only !== 'hidden' && optional.length > 0 && <details className="bb-optional"><summary>Suggested: {plural(optional.length, 'answer')} you could publish</summary>{inboxList(optional)}</details>}</div>,
-        meant && <Card className="bb-asked" title="Asked most">
-          {most.length ? <><p className="bb-sub">{counts.tests ? 'Staff tests only. ' : ''}Those without a good answer come first.</p>
-            <ul className="bb-most">{most.map(row => { const liked = likesOf(...(row.all ?? [row.question])); return <li key={row.question}><div><p>{row.question}</p><small>{[row.topic, `asked ${row.count} times`, liked].filter(Boolean).join(' · ')}{row.rising && <b> · Rising</b>}</small></div><em className={`bb-tag ${MOST[row.status]?.[1] ?? 'plain'}`}>{MOST[row.status]?.[0]}</em></li> })}</ul></>
-            : <p className="bb-sub">{counts ? `Not enough questions yet. A question shows after ${ENOUGH} asks.` : 'No questions from residents yet. Turn on Include staff tests to see yours.'}</p>}</Card>)}
+          {undo && <p className="bb-note bb-undo" role="status"><span>Marked as right.</span><button type="button" ref={undoButton} onClick={takeBack}>Undo</button></p>}
+          {about && <p className="bb-note bb-undo"><span>Only reports about <b>{docTitle(about)}</b>.</span><button type="button" onClick={() => setAbout('')}>Show all</button></p>}
+          {state === 'gaps' && noAnswer.length > 0 && <p className="bb-sub">The bot could not answer these in the last 14 days. Nothing is required, but they show what the documents miss.</p>}
+          {state === 'todo' && !about && changes('Document changes', toDo, 'Approve a change, then ask the bot again and close it.')}
+          {inboxList(listed.slice(0, many))}
+          {more(listed.length)}
+          {!listed.length && !(state === 'todo' && !about && updates?.some(toDo)) && <Empty title={{ todo: 'Nothing needs fixing', gaps: 'No open questions', waiting: 'Nothing is waiting', done: 'Nothing done yet' }[state]}>{{ todo: 'Answers that residents report will appear here.', gaps: 'Questions the bot could not answer will be listed here.', waiting: 'Answers you sent for approval will appear here.', done: 'What was finished will appear here.' }[state]}</Empty>}
+        </>)}
 
       {tab === 'documents' && section(
         'Library', false,
-        files?.length ? <>{documentRows(ordered)}{changes('Changes to documents', () => true, 'Every line changed on this page. The official files stay as they were uploaded.')}</>
-          : loading && !files ? <i className="bb-ghost" />
+        files?.length ? <>{documentRows(ordered)}{changes('Changes to removed documents', update => !files.some(file => file.name === update.data.name), 'Their document is no longer in the library.')}</>
+          : loading && !files ? ghosts
           : files ? <Empty title="No documents yet">Please add the first document.</Empty>
-            : <Empty title="The documents could not be loaded">{dataError || 'Please refresh this page.'}</Empty>,
+            : <Empty title="The documents could not be loaded">{dataError || 'Please refresh this page.'}{tryAgain}</Empty>,
         <>{job ? <div className="bb-job-place" ref={jobPlace}><JobCard job={job} onClose={() => setJob(null)}>{job.kind === 'add' && (job.state === 'failed'
             ? <>{job.file && <button type="button" className="bb-btn main small" onClick={() => upload(job.file, true, job.target, job.resume)}><RotateCcw size={15} aria-hidden="true" />Try again</button>}<label className="bb-btn small">Choose another file{picker}</label></>
             : waiting.some(file => file.name === job.name) && (allowed('approve') ? <button type="button" className="bb-btn main small" onClick={() => askApprove(job.name)}><Check size={15} aria-hidden="true" />Approve</button> : <p>The Captain or the Administrator can approve it.</p>))}</JobCard></div>
@@ -788,9 +758,9 @@ export default function BarangayBot({ active = true }) {
     </div>
 
     {active && job && !notice && tab !== 'documents' && createPortal(<JobLine job={job} onOpen={() => go('documents')} onClose={() => setJob(null)} />, document.body)}
-    {notice && createPortal(<JobLine job={notice} onOpen={notice.state === 'failed' ? () => { setNotice(null); go('inbox') } : null} onClose={() => setNotice(null)} />, document.body)}
+    {notice && createPortal(<JobLine job={notice} onOpen={notice.state === 'failed' ? () => { setNotice(null); go('inbox') } : notice.text?.includes('"No answer"') ? () => { setNotice(null); go('inbox', 'gaps') } : null} onClose={() => setNotice(null)} />, document.body)}
     {createPortal(<div className={`bb-scrim${paperOpen || chatOpen ? ' open' : ''}`} aria-hidden="true" onClick={() => paperOpen ? closePaper() : closeChat()} />, document.body)}
-    {createPortal(<Reader paper={paper} title={paper ? docTitle(paper.name) : ''} status={paper && stateNow(paper)} open={paperOpen} closeRef={paperClose} onClose={closePaper} onDownload={() => download(paper.name, paper.version)} />, document.body)}
+    {createPortal(<Reader paper={paper} title={paper ? docTitle(paper.name) : ''} status={paper && stateNow(paper)} open={paperOpen} closeRef={paperClose} onClose={closePaper} onDownload={() => download(paper.name, paper.version)} onRetry={() => loadPaper(paper.name, paper.version)} />, document.body)}
     {createPortal(<aside className={`bb-chat bb-theme${chatOpen ? ' open' : ''}`} role="dialog" aria-label="Test the bot" inert={!chatOpen} onKeyDown={event => { if (event.key === 'Escape') closeChat() }}>
       <header>
         <div><h3>Test the bot</h3><p>{turns ? `${turns} of ${maxTurns} questions used` : 'Ask what a resident would ask'}</p></div>
@@ -802,10 +772,10 @@ export default function BarangayBot({ active = true }) {
           <TestsSwitch on={tests} change={countTests} />
           <h4>What would a resident ask?</h4>
           <p>Answers come only from approved documents, and each one shows its source.</p>
-          {!loading && !online && <p className="bb-note warn" role="status">{OFF}</p>}
+          {!loading && !online && !error && <p className="bb-note warn" role="status">{OFF}</p>}
           {files && !files.length && <p className="bb-note warn" role="status">The library is empty. Please add a document first.</p>}
-          {!!files?.length && <div className="bb-starters">{starters.map(item => <button type="button" key={item.question} disabled={sending || full} onClick={() => ask(item.question)}>{item.question}<small>{askedNote(item)}</small></button>)}
-            {online && approved > 0 && !starters.length && !tried.ready && <p className="bb-finding" role="status">Finding questions your documents can answer</p>}</div>}
+          {!!files?.length && <div className="bb-starters">{(trial?.length ? trial.map(question => ({ question })) : starters).map(item => <button type="button" key={item.question} disabled={sending || full} onClick={() => ask(item.question)}>{item.question}{!trial && <small>{askedNote(item)}</small>}</button>)}
+            {online && approved > 0 && !trial && !starters.length && !tried.ready && <p className="bb-finding" role="status">Finding questions your documents can answer</p>}</div>}
         </div>}
         {messages.map((message, index) => message.role === 'user'
           ? <article className="bb-me" key={index}><p>{message.text}</p></article>
@@ -834,6 +804,7 @@ export default function BarangayBot({ active = true }) {
           </> : <div className="bb-thinking" role="status">Searching the documents</div>}</article>)}
         {error && <div className="bb-note bad" role="alert"><p>{error}</p><button type="button" onClick={refresh}>Retry</button></div>}
       </div>
+      {trial && <p className="bb-counted"><b>Test version.</b> New question buttons. Residents are not affected.</p>}
       <p className="bb-counted" role="status">{tests ? 'These tests are counted in analytics.' : 'These tests are not counted in analytics.'}</p>
       <form className="bb-composer" onSubmit={submit}>
         <div className="bb-field">
@@ -844,7 +815,7 @@ export default function BarangayBot({ active = true }) {
       </form>
     </aside>, document.body)}
 
-    {entry && createPortal(<FaqWindow key={entry.faq?.id ?? entry.again ?? entry.idea?.id ?? 'new'} {...entry} written={written} similarMeaning={similarMeaning} faqs={faqs ?? []} topics={[...Object.keys(ABOUT), 'Other']} names={files?.filter(file => file.status === 'approved').map(file => file.name) ?? []} mayApprove={allowed('approve')} drafts={drafts} ask={askOnce} onStart={draft => setEntry({ idea: { q: draft.question, answer: draft.answer, doc: draft.doc, topic: draft.topic }, again: Date.now() })} check={afterFix} onChanged={loadData} onClose={() => { setEntry(null); if (entry.back) setReading(entry.back) }} onView={question => { setEntry(null); setTab('answers'); setOnly('all'); setReading(question) }} onAnother={allowed('create') ? () => setEntry({ again: Date.now() }) : null} />, document.body)}
+    {entry && createPortal(<FaqWindow key={entry.faq.id} {...entry} written={written} similarMeaning={similarMeaning} faqs={faqs ?? []} topics={[...Object.keys(ABOUT), 'Other']} names={files?.filter(file => file.status === 'approved').map(file => file.name) ?? []} mayApprove={allowed('approve')} ask={askOnce} check={afterFix} onChanged={loadData} onClose={() => setEntry(null)} />, document.body)}
     {gap && createPortal(<GapWindow key={gap.fix?.id ?? gap.item.id} {...gap} onKept={textKept} library={files} tryOn={tryVersion} use={useVersion} onNewVersion={allowed('create') ? (name, picked) => { const at = gap; setGap(null); upload(picked, true, name, { ...at, gap: true, doc: name }) } : null} onAddDocument={allowed('create') ? picked => { setGap(null); upload(picked) } : null} mayApprove={allowed('approve')} mayAdd={allowed('create')} written={written} similarMeaning={similarMeaning} onOpenAnswer={openAnswer} onLine={startLine} onRight={insights?.reasons ? correct : null} names={files?.filter(file => file.status === 'approved').map(file => file.name) ?? []} check={afterFix} ask={askOnce} onChanged={loadData} onClose={() => setGap(null)}
       onNext={nextGaps.length ? () => setGap({ item: nextGaps[0] }) : null} left={nextGaps.length} onDocuments={() => { setGap(null); go('documents') }} />, document.body)}
     {lineFix && createPortal(<UpdateWindow key={lineFix.question} {...lineFix} call={call} mayApprove={allowed('approve')} onSent={list => { changed.current++; setUpdates(list) }} onStep={updateStep} onAway={follow} onDone={closeUpdates} onKept={textKept} ask={tryVersion} onClose={() => setLineFix(null)}
@@ -853,6 +824,6 @@ export default function BarangayBot({ active = true }) {
       reader={name => { const file = files?.find(entry => entry.name === name), shown = file && { name, version: file.inUse }; return { title: docTitle(name), status: shown && stateNow(shown), version: file?.versioned ? file.inUse : undefined, onDownload: () => download(name, file?.inUse) } }} />, document.body)}
     {open && createPortal(<FixWindow key={open.fix?.id ?? open.item.id} {...open} written={written} similarMeaning={similarMeaning} onOpenAnswer={openAnswer} onLine={startLine} onAddDocument={allowed('create') ? picked => { setOpen(null); setChatOpen(false); upload(picked) } : null} library={files} ask={tryVersion} use={useVersion} mayApprove={allowed('approve')} names={files?.filter(file => file.status === 'approved').map(file => file.name) ?? []} check={afterFix} onKept={textKept} onChanged={loadData} onRight={correct} onClose={() => setOpen(null)}
       onNext={nextOne ? () => setOpen({ item: nextOne }) : null} left={toFix.length} onDocuments={() => { setOpen(null); setChatOpen(false); go('documents') }} onNewVersion={allowed('create') ? (name, picked) => { const at = open; setOpen(null); setChatOpen(false); upload(picked, true, name, { ...at, doc: name }) } : null} />, document.body)}
-    <ConfirmDialog open={Boolean(confirm)} onClose={() => setConfirm(null)} onConfirm={() => { confirm.run() }} title={confirm?.title} message={confirm?.message} confirmLabel={confirm?.label} cancelLabel="Cancel" danger={confirm?.danger} />
+    <ConfirmDialog maxWidth="max-w-md bb-confirm" open={Boolean(confirm)} onClose={() => setConfirm(null)} onConfirm={() => { confirm.run() }} title={confirm?.title} message={confirm?.message} confirmLabel={confirm?.label} cancelLabel="Cancel" danger={confirm?.danger} />
   </div></div>
 }

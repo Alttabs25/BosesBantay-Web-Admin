@@ -17,6 +17,32 @@ export function Roll({ value }) {
   return <span className="bb-roll"><span aria-hidden="true">{[...text].map((char, index) => <i key={`${text.length - index}${char}`} style={{ animationDelay: `${index * 55}ms` }}>{char}</i>)}</span><span className="bb-sr">{text}</span></span>
 }
 
+const DRAW = 1400 // ms the ring takes to sweep; the number in it counts up over the same time
+
+/** The share found as a thick ring: one blue sweep over a pale track, which is what was not found. */
+export function FoundRing({ found }) {
+  const target = found ?? 0, [shown, setShown] = useState(() => calm() ? target : 0), from = useRef(shown)
+  useEffect(() => {
+    if (calm()) { setShown(target); return }
+    const start = from.current, began = performance.now()
+    let frame = requestAnimationFrame(function step(now) {
+      const gone = Math.min(1, Math.max(0, now - began) / DRAW), value = Math.round(start + (target - start) * (1 - (1 - gone) ** 4))
+      from.current = value; setShown(value)
+      if (gone < 1) frame = requestAnimationFrame(step)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [target])
+  // Rounded ends reach 3.2 past each end of the line, so the line is drawn that much shorter.
+  const arc = target < 100 ? { strokeDasharray: `${Math.max(.01, target - 6.4)} 100`, strokeDashoffset: -3.2 } : { strokeDasharray: '100 100' }
+  return <div className="bb-donut" role="img" aria-label={found == null ? 'No questions yet this week' : `${found}% of questions got an answer`}>
+    <svg viewBox="0 0 120 120" aria-hidden="true">
+      <circle cx="60" cy="60" r="49" className="bed" />
+      {target > 0 && <circle cx="60" cy="60" r="49" className="yes" pathLength="100" {...arc} />}
+    </svg>
+    <strong aria-hidden="true">{found == null ? '–' : <>{shown}<sup>%</sup></>}</strong>
+  </div>
+}
+
 function Inline({ text }) {
   return text.split(/(\*\*[^*]+\*\*)/g).map((part, index) => part.startsWith('**') ? <strong key={index}>{part.slice(2, -2)}</strong> : part)
 }
@@ -202,7 +228,7 @@ export function Dots({ total, filled, each, onOpen }) {
 }
 
 /** Questions in each hour as a line, with stripes over the hours the hall is closed and a mark at the time now. Pointing at it reads out one hour. */
-export function HourLine({ hours, open }) {
+export function HourLine({ hours, open, when = 'this week' }) {
   const [at, setAt] = useState(null)
   const [now, setNow] = useState(() => new Date())
   useEffect(() => { const timer = setInterval(() => setNow(new Date()), 60000); return () => clearInterval(timer) }, [])
@@ -213,7 +239,7 @@ export function HourLine({ hours, open }) {
   const pick = event => { const box = event.currentTarget.getBoundingClientRect(); setAt(Math.max(0, Math.min(23, Math.round((event.clientX - box.left) / box.width * 23)))) }
   return <>
     <p className="bb-figure">{quiet ? <strong>–</strong> : <><strong><Roll value={hourLabel(on).split(' ')[0]} /></strong><sup>{hourLabel(on).split(' ')[1]}</sup></>}{at == null ? <Aside mark="now">{openNow ? 'Open now' : 'Closed now'}</Aside> : shut(on) && <Aside mark="closed">Hall closed</Aside>}</p>
-    <p className="bb-sub">{quiet ? 'No questions yet this week' : <><b>{plural(hours[on], 'question')}</b> in this hour</>}</p>
+    <p className="bb-sub">{quiet ? `No questions yet ${when}` : <><b>{plural(hours[on], 'question')}</b> in this hour</>}</p>
     <div className="bb-line" onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setAt(null)}>
       <span className="bb-closed" style={{ left: 0, width: `${open[0] / 23 * 100}%` }} aria-hidden="true" /><span className="bb-closed" style={{ right: 0, width: `${(23 - open[1]) / 23 * 100}%` }} aria-hidden="true" />
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
@@ -278,9 +304,9 @@ export function Guide({ days, children }) {
   }, [open])
   return <div className="bb-guide" ref={root}>
     <button type="button" className={`bb-round${open ? ' on' : ' bb-tip'}`} aria-label="What the marks mean" data-tip="What the marks mean" aria-expanded={open} onClick={() => setOpen(!open)}><CircleHelp size={17} aria-hidden="true" /></button>
-    {open && <div className="bb-guide-list" role="region" aria-label="What the marks mean"><h3>What the marks mean</h3>
+    <div className={`bb-guide-list${open ? ' open' : ''}`} inert={!open} role="region" aria-label="What the marks mean"><h3>What the marks mean</h3>
       <ul>{MARKS.map(([kind, text]) => <li key={kind}><span aria-hidden="true"><i className={`mark ${kind}`} /></span>{text}</li>)}</ul>
-      <p className="bb-privacy"><Lock size={14} aria-hidden="true" />Questions are saved without names, contact numbers or addresses, and deleted after {days} days.</p>{children}</div>}
+      <p className="bb-privacy"><Lock size={14} aria-hidden="true" />Questions are saved without names, contact numbers or addresses, and deleted after {days} days.</p>{children}</div>
   </div>
 }
 

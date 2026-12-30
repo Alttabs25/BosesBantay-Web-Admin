@@ -1,51 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { ArrowDown, ArrowUp, Check, ChevronRight, CircleCheck, Clock, Eye, EyeOff, Languages, Loader2, PenLine, Sparkles, Trash2, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Check, ChevronRight, CircleCheck, Clock, Loader2, Sparkles, X } from 'lucide-react'
 import { readDocument, sameQuestion } from '../lib/barangayBotData'
-import { documentsOf, documentState, inTopics, outOfDate, saveFaq } from '../lib/barangayFaq'
+import { saveFaq } from '../lib/barangayFaq'
 import { plainAnswer, sourcesOf } from '../lib/fixAnswer'
-import { Answer, DocText, docName, Glide, useSide } from './BarangayBotSide'
-import { Rules, StillNeeded, useAnswerRules } from './BarangayBotRules'
-import { checkAnswer } from '../lib/answerRules'
-import { Menu } from './BarangayBotDocs'
-import { Empty } from './BarangayBotParts'
+import { DocText, Glide, useSide } from './BarangayBotSide'
+import { Rules, useAnswerRules } from './BarangayBotRules'
 
 const LIMIT = 2000
-const short = time => new Date(time).toLocaleDateString('en', { month: 'short', day: 'numeric' })
-const day = time => new Date(time).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' })
 
-// An answer as it is read: its dashed lines become a list, and amounts stand out.
-
-
-// One question as a card, built like a document in the Library: what it is, its name, its state, and what can be done.
-function Entry({ faq, topic, files, open, onToggle, mayApprove, onEdit, onAct, onRemove, onTagalog, busy, place, likes }) {
-  const { faq_draft: draft, faq_hidden: hidden, approved } = faq, old = hidden ? '' : outOfDate(faq, files), question = approved ? faq.question : draft?.question ?? faq.question
-  const [tone, Mark, state] = draft ? ['warn', Clock, approved ? 'New version needs approval' : 'Needs approval'] : hidden ? ['', EyeOff, 'Hidden'] : old ? ['warn', Clock, documentState(faq, files) ? 'Paused' : 'Check again'] : ['ok', CircleCheck, 'Published']
-  const when = faq.checked_at
-  const source = faq.faq_doc ?? draft?.doc
-  const about = [state, source ? docName(source) : 'Added by staff', approved && likes?.(question)].filter(Boolean)
-  const items = [
-    place && !place.first && { label: 'Move up', Icon: ArrowUp, run: () => place.move(-1), off: busy },
-    place && !place.last && { label: 'Move down', Icon: ArrowDown, run: () => place.move(1), off: busy },
-    approved && onTagalog && { label: 'Add Tagalog', Icon: Languages, run: () => onTagalog(faq), off: busy },
-    approved && mayApprove && { label: hidden ? 'Show' : 'Hide', Icon: hidden ? Eye : EyeOff, run: () => onAct('hide', faq.id, !hidden), off: busy },
-    (mayApprove || !approved) && { label: 'Remove', Icon: Trash2, run: () => onRemove(faq), danger: true, off: busy },
-  ].filter(Boolean)
-  return <li className={`bb-doc${draft || old ? ' needs' : ''}${open ? ' on' : ''}`}>
-    <div className="bb-doc-top"><span className={`bb-doc-chip ${tone}`}><Mark size={12} aria-hidden="true" />{topic}</span>
-      <time>{when ? short(when) : ''}</time>{items.length > 0 && <Menu name={question} items={items} />}</div>
-    <button type="button" className="bb-doc-name" aria-haspopup="dialog" onClick={onToggle}>{question}</button>
-    <p className={`bb-doc-state ${tone}`}>{about.join(' · ')}</p>
-    <div className="bb-doc-acts">
-      {draft && mayApprove && <button type="button" className="bb-btn main small" disabled={busy} onClick={() => onAct('approve', faq.id)}><Check size={15} aria-hidden="true" />Approve</button>}
-      {old && <button type="button" className="bb-btn small" disabled={busy} onClick={() => onAct('checked', faq.id)}><Check size={15} aria-hidden="true" />Still right</button>}
-      <button type="button" className="bb-btn small" disabled={busy} onClick={() => onEdit(faq)}><PenLine size={15} aria-hidden="true" />{busy ? 'Please wait' : 'Edit'}</button>
-      <button type="button" className="bb-btn small" aria-haspopup="dialog" onClick={onToggle}><Eye size={15} aria-hidden="true" />Read</button>
-    </div></li>
-}
-
-
-// Written, approved, with residents: where this answer is now.
 function Path({ approved, draft, hidden }) {
   const at = draft || !approved ? 1 : 3, last = hidden && !draft ? 'Hidden from residents' : 'With residents'
   return <ol className={`bb-path${hidden && !draft ? ' off' : ''}`} aria-label="Where this answer is">{['Written', at === 1 ? 'Waiting for approval' : 'Approved', last].map((step, index) =>
@@ -53,66 +15,6 @@ function Path({ approved, draft, hidden }) {
 }
 
 // One answer read at the side, so the list stays in view behind it.
-function FaqPanel({ faq, topic, files, mayApprove, onEdit, onAct, busy, next, onNext, onClose, tryOn, onRemove, problem, written = [], names = [], onView }) {
-  const box = useRef(null), side = useSide()
-  const { faq_draft: draft, faq_hidden: hidden, approved } = faq, old = hidden ? '' : outOfDate(faq, files), question = approved ? faq.question : draft?.question ?? faq.question
-  useEffect(() => { const el = box.current; el.showModal(); return () => el.close() }, [])
-  const close = () => side.close(onClose), waiting = draft && mayApprove
-  const paused = !hidden && documentState(faq, files) // the bot does not use it until staff confirm it
-  const [sections, setSections] = useState(null) // to hold a published answer to the same rules
-  useEffect(() => {
-    let here = true
-    if (approved && !draft && !hidden) Promise.all(names.map(name => readDocument(name))).then(all => here && setSections(all.flat()), () => {})
-    return () => { here = false }
-  }, [])
-  const found = approved && !draft && !hidden && sections ? checkAnswer({ id: faq.id, question, answer: faq.answer, written, sections, different: true }) : null
-  const own = documentsOf(faq), file = files?.find(item => item.versioned && item.inUse && (own.length ? own.includes(item.name) : true))
-  return <dialog ref={box} style={side.style} className={side.className} aria-labelledby="bb-read-title" onCancel={event => { event.preventDefault(); close() }} {...side.outside(close)}>
-    <header><div><small>Answer · {topic}</small><p id="bb-read-title">{question}</p></div>{side.fill}<button type="button" className="bb-round" aria-label="Close" title="Close" onClick={close}><X size={18} /></button></header>{side.grip}
-    <div className="bb-window-body bb-faq-body">
-      {draft || !approved || hidden ? <Path approved={approved} draft={draft} hidden={hidden} />
-        : <p className={`bb-livetag${old ? ' old' : ''}`}>{old ? <Clock size={14} aria-hidden="true" /> : <CircleCheck size={14} aria-hidden="true" />}{paused ? 'Paused' : old ? 'With residents, to be checked again' : 'With residents'}</p>}
-      {old && <p className="bb-faq-note warn">{old} {paused ? 'The bot does not use this answer until you confirm it.' : 'Please compare the answer with it.'}</p>}
-      {problem?.id === faq.id && <div className="bb-rule bad" role="alert"><p><strong>Not approved yet.</strong>{problem.text}</p><ul>{problem.lines.map(line => <li key={line}>{line}</li>)}</ul></div>}
-      {hidden && <p className="bb-faq-note">{faq.problem === 'faq' ? 'The bot does not use this answer while it is hidden.' : 'The bot still uses this answer, because it corrects a wrong one.'}</p>}
-      <div className="bb-read-grid"><div className="bb-read-main">
-        {approved && <section><h4>{draft ? 'What residents get now' : 'Answer'}</h4><Answer text={faq.answer} /></section>}
-        {draft && <section className="new"><h4>{approved ? 'New version' : 'Answer'}</h4>{approved && draft.question !== faq.question && <strong>{draft.question}</strong>}<Answer text={draft.answer} />
-          {!mayApprove && <small>{approved ? 'Residents get the text above until' : 'Residents get this after'} the Captain or the Administrator approves it.</small>}</section>}
-      </div>
-      <dl><div><dt>Comes from</dt><dd title={faq.faq_doc ?? draft?.doc ?? undefined}>{docName(faq.faq_doc ?? draft?.doc ?? 'Added by staff')}</dd></div>{approved && faq.checked_at && <div><dt>Last checked</dt><dd>{day(faq.checked_at)}</dd></div>}<div><dt>Topic</dt><dd>{topic}</dd></div></dl></div>
-      {found && <Rules rules={{ ...found, same: [], near: [] }} published onOpen={onView && (entry => side.swap(() => onView(entry.question)))} />}
-      {approved && !draft && !hidden && !old && file && tryOn && <StillNeeded question={question} answer={faq.answer} file={file} ask={tryOn} onRemove={mayApprove ? () => onRemove(faq) : null} />}
-    </div>
-    <footer>{approved && mayApprove && <button type="button" className="bb-btn left" disabled={busy} onClick={() => onAct('hide', faq.id, !hidden)}>{hidden ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />}{hidden ? 'Show' : 'Hide'}</button>}
-      <button type="button" className="bb-btn" disabled={busy} onClick={() => side.swap(() => onEdit(faq, true))}><PenLine size={15} aria-hidden="true" />Edit</button>
-      {waiting ? <button type="button" className="bb-btn main" disabled={busy} onClick={() => onAct('approve', faq.id)}><Check size={15} aria-hidden="true" />{busy ? 'Please wait' : 'Approve'}</button>
-        : old ? <button type="button" className="bb-btn main" disabled={busy} onClick={() => onAct('checked', faq.id)}><Check size={15} aria-hidden="true" />Still right</button>
-        : next ? <button type="button" className="bb-btn main" onClick={() => side.swap(() => onNext(next.id))}>Next to review<ChevronRight size={15} aria-hidden="true" /></button>
-        : <button type="button" className="bb-btn main" onClick={close}>Done</button>}</footer>
-  </dialog>
-}
-
-/** The FAQ as residents would read it: questions in topics that open and close. faqs: those of the chosen list. all: every entry, for the order. */
-export function FaqList({ faqs, all, files, find, sorting, empty, reading, setReading, ...rest }) {
-  const topics = inTopics(faqs, find)
-  if (!topics.length) return find.trim() ? <Empty title="No question matches">Please try a different word.</Empty> : empty
-  function move(faq, step) {
-    const ids = all.filter(item => item.topic === faq.topic).map(item => item.id), at = ids.indexOf(faq.id)
-    ;[ids[at], ids[at + step]] = [ids[at + step], ids[at]]
-    rest.onAct('order', ids)
-  }
-  const shown = reading == null ? undefined : faqs.find(faq => faq.id === reading) ?? faqs.find(faq => sameQuestion(faq.faq_draft?.question ?? faq.question, String(reading))), topicOf = topics.find(([, items]) => items.includes(shown))?.[0]
-  return <div className="bb-table">{shown && createPortal(<FaqPanel key={shown.id} faq={shown} topic={topicOf} files={files} {...rest} onView={setReading} next={faqs.find(faq => faq.id !== shown.id && (faq.faq_draft ? rest.mayApprove : !faq.faq_hidden && outOfDate(faq, files)))} onNext={setReading} onEdit={(faq, back) => { setReading(null); rest.onEdit(faq, back) }} onClose={() => setReading(null)} />, document.body)}<ul>{topics.flatMap(([topic, items]) => items.map((faq, index) => <Entry key={faq.id} faq={faq} topic={topic} files={files} {...rest} open={shown?.id === faq.id}
-    onToggle={() => setReading(faq.id)}
-    place={sorting && !find.trim() && items.length > 1 ? { first: !index, last: index === items.length - 1, move: step => move(faq, step) } : null} />))}</ul></div>
-}
-
-/**
- * Adds or changes one entry. faq: the entry. idea: a suggestion with the bot's answer to start from. Neither: a new one.
- * check(question): what residents get from the staff answers now.
- */
-// The topic a question is most likely about, so staff do not have to pick it.
 const CLUES = [['Community tax (cedula)', /cedula|sedula|community tax|\bctc\b/i], ['Business permit', /business|negosyo/i], ['Barangay clearance', /clearance/i], ['Barangay certificate', /certific|indigency|residency/i],
   ['Complaints and blotter', /complain|blotter|reklamo|summons|patawag/i], ['Garbage and cleanliness', /garbage|waste|basura/i], ['Facility rental', /\brent|court|reserv|arkila/i], ['Health and medical', /health|medical|clinic|vaccin|bakuna/i],
   ['Senior, PWD, solo parent', /senior|\bpwd\b|solo parent/i], ['Scholarship and jobs', /scholar|\bjobs?\b|trabaho/i], ['Officials and office hours', /captain|kagawad|official|office hours|bukas|\bopen\b/i], ['Fees and payments', /\bfees?\b|bayad|magkano/i]]

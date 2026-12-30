@@ -41,6 +41,8 @@ export default defineConfig({
   server: {
     open: true,
     proxy: {
+      // A test copy of the bot beside the live one, when it runs: "Test the bot" uses it, and residents are not affected.
+      '/api/barangay-bot-test': { target: 'http://127.0.0.1:8766', changeOrigin: false, rewrite: path => path.replace(/^\/api\/barangay-bot-test/, ''), timeout: 960000, proxyTimeout: 960000 },
       // The Barangay Bot service that the Services App runs on this computer.
       '/api/barangay-bot': { target: 'http://127.0.0.1:8765', changeOrigin: false, rewrite: path => path.replace(/^\/api\/barangay-bot/, ''), timeout: 960000, proxyTimeout: 960000 },
     },
