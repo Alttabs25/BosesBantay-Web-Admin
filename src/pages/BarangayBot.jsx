@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowUp, ArrowUpRight, Check, Copy, MessageCircle, Plus, RotateCcw, Search, SquarePen, ThumbsDown, ThumbsUp, X } from 'lucide-react'
+import { ArrowUp, ArrowUpRight, Check, ChevronLeft, ChevronRight, Copy, MessageCircle, Plus, RotateCcw, Search, SquarePen, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { can } from '../config/permissions'
 import { useAuth } from '../context/AuthContext'
 import Reader from './BarangayBotReader'
 import { titleOf as docTitle } from './BarangayBotDocs'
 import { markRight, saveReason, REASONS, rateAnswer, readDocument, readDocuments, readFixes, readInsights, saveFix, isAnswer, isGapFix, openGaps, sameQuestion } from '../lib/barangayBotData'
+import { periodName, periodStats } from '../lib/barangayPeriod'
 import { documentsOf, documentState, readFaqs, saveFaq } from '../lib/barangayFaq'
 import { inbox } from '../lib/barangayInbox'
 import { checkAnswer, writtenAnswers } from '../lib/answerRules'
@@ -18,7 +19,7 @@ import InboxList, { docsOf, titleOf } from './BarangayBotInbox'
 import { FixWindow } from './BarangayBotFixes'
 import { JobCard, JobLine } from './BarangayBotJob'
 import { GapWindow } from './BarangayBotGaps'
-import { HourLine, Card, FoundRing, DayBars, Dots, Empty, Guide, Mark, Reply, Ribbon, Roll, Tabs, calm, plural, seconds } from './BarangayBotParts'
+import { HourLine, Card, Fold, FoundRing, Bars, Dots, Empty, Guide, Mark, Reply, Ribbon, Roll, Tabs, calm, plural, seconds } from './BarangayBotParts'
 import '@fontsource-variable/geist'
 import './BarangayBot.css'
 
@@ -48,7 +49,6 @@ const ABOUT = {
 const PART = 8 // answers listed at a time
 const HOLD = 8000 // how long Correct can be undone
 
-const ENOUGH = 3 // asks, before a question or a topic is worth showing
 const testsOn = () => { try { return sessionStorage.getItem('bb-tests') === '1' } catch { return false } }
 const TestsSwitch = ({ on, change }) => <label className="bb-tests"><input type="checkbox" checked={on} onChange={event => change(event.target.checked)} /><span>Include staff tests</span></label>
 // Whether staff tests are counted, and how many there were. It sits at the foot of the help panel.
@@ -75,14 +75,11 @@ export default function BarangayBot({ active = true }) {
   const [insights, setInsights] = useState(null)
   const [tab, setTab] = useState('inbox') // the section on screen
   const [about, setAbout] = useState('') // the Reports list narrowed to one document
-  const [pick, setPick] = useState('inbox') // the selected tab: it moves at once, and the section follows after its short exit
   const [way, setWay] = useState(0) // 1 when moving to a tab on the right, -1 to the left, 0 before the first switch
-  const leave = useRef(0)
   const view = useRef(null)
   const [refreshing, setRefreshing] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [hourSpan, setHourSpan] = useState('week') // what Busiest hour counts
-  const [askedSpan, setAskedSpan] = useState('week') // what Questions from residents counts
+  const [period, setPeriod] = useState({ span: 'week', back: 0 }) // what every card on Overview counts
   const [online, setOnline] = useState(false) // the bot answers
   const [dataError, setDataError] = useState('')
   const [updated, setUpdated] = useState(null)
@@ -112,7 +109,7 @@ export default function BarangayBot({ active = true }) {
     let here = true
     call(`/api/topics${tests ? '?tests=true' : ''}`).then(response => response.json()).then(found => here && Array.isArray(found.topics) && setMeant(found), () => {}) // an older bot has no groups
     return () => { here = false }
-  }, [online, tab, tests])
+  }, [online, tests])
   // The topic of a question as the bot grouped it. Without the bot, the topic saved with the question stays.
   const plainly = text => (text ?? '').toLowerCase().replace(/[^\p{L}\d]+/gu, ' ').trim()
   const topicNames = new Map((meant?.topics ?? []).filter(item => item.doc).flatMap(item => item.questions.flatMap(row => (row.all ?? [row.question, ...row.also]).map(text => [plainly(text), item.topic]))))
@@ -341,7 +338,6 @@ export default function BarangayBot({ active = true }) {
 
   async function copy(text, index) { try { await navigator.clipboard.writeText(text); setCopied(index); setTimeout(() => setCopied(-1), 1500) } catch { /* clipboard blocked */ } }
   // Nothing is suggested before the bot has answered it from the approved documents. After a document changes, the bot tries the questions again.
-  const counts = meant && (!meant.tests || tests) ? meant : null // groups made only from tests are numbers only while tests are counted
   const people = insights?.asked?.map(item => item.question) ?? [], topicAsk = topic => meant?.topics.find(item => item.topic === topic)?.questions[0].question ?? insights?.asked?.find(item => item.topic === topic)?.question ?? ABOUT[topic] ?? `What can you tell me about ${topic}?`
   const candidates = JSON.stringify([...new Set([...people, ...(insights?.rising.topics.map(item => topicAsk(item.topic)) ?? [])])].slice(0, 12))
   const library = JSON.stringify(files?.filter(file => file.status === 'approved').map(file => file.name) ?? [])
@@ -446,12 +442,9 @@ export default function BarangayBot({ active = true }) {
   function go(next, show = 'all', doc = '') {
     setAbout(doc)
     const order = tabs.map(([key]) => key)
-    clearTimeout(leave.current)
     setOnly(show); setMany(PART)
-    setPick(next); setWay(Math.sign(order.indexOf(next) - order.indexOf(tab)) || 1)
-    leave.current = setTimeout(() => setTab(next), calm() ? 0 : 110)
+    setTab(next); setWay(Math.sign(order.indexOf(next) - order.indexOf(tab)) || 1)
   }
-  useEffect(() => () => clearTimeout(leave.current), [])
   // On a phone the tabs stay in reach while scrolling, so a new section must start from its top.
   useEffect(() => { if (way && view.current.getBoundingClientRect().top < 76) view.current.scrollIntoView({ block: 'start' }) }, [tab, way])
   function openChat(event) { opener.current = event.currentTarget; setStarters(examples); setChatOpen(true) }
@@ -562,14 +555,10 @@ export default function BarangayBot({ active = true }) {
   const fixing = answerFixes.filter(fix => fix.status === 'open')
   const beingFixed = question => fixing.some(fix => sameQuestion(fix.question, question))
   const checks = (insights?.check ?? []).filter(item => !item.ids.some(id => checked.includes(id)) && !(item.q && beingFixed(item.q)))
-  const topics = insights?.top_topics ?? []
   // A question whose text was not kept cannot be asked again or answered, so it is only counted.
   const missing = useMemo(() => openGaps(insights?.missed_rows ?? [], fixes).filter(item => item.q && !item.ids.some(id => checked.includes(id))), [insights, fixes, checked])
   const cleared = (insights?.answered_since ?? []).filter(item => !gapFixes.some(fix => sameQuestion(fix.question, item.q)))
   const nextGaps = missing.filter(item => item.q && item.id !== gap?.item?.id && !sameQuestion(item.q, gap?.item?.q ?? gap?.fix?.question))
-  const unanswered = insights ? insights.outcomes.not_in_documents + insights.outcomes.failed : 0
-  const speed = insights?.speed.median
-  const found = insights?.answered_rate ?? null
   const faqShown = faqs?.filter(faq => faq.approved && !faq.faq_hidden) ?? []
   const work = inbox({ checks, missing, fixes: fixes ?? [], cleared, faqs: faqs ?? [], files }, isGapFix)
   // The work, by what this officer has to do.
@@ -629,14 +618,9 @@ export default function BarangayBot({ active = true }) {
   const noData = <Empty title={tab === 'inbox' ? 'The reports could not be loaded' : 'The numbers could not be loaded'}>{dataError || 'Please refresh this page.'}{tryAgain}</Empty>
   const ghosts = <div className="bb-ghosts" role="status" aria-label="Loading"><i className="bb-ghost" /><i className="bb-ghost" /><i className="bb-ghost" /></div>
 
-  const inSpan = insights?.counts_by?.[askedSpan] ?? { total: insights?.total ?? 0, answered: insights?.outcomes.answered ?? 0, unanswered, after_hours: insights?.after_hours ?? 0 }
-  const spanName = { day: 'today', week: 'this week', month: 'this month' }
-  const dots = Math.max(1, Math.ceil(inSpan.total / 160)) // questions for each dot, so a busy week still fits
-  const spanSwitch = (value, set) => <div className="bb-filter bb-span" role="group" aria-label="Count">{[['day', 'D', 'Today'], ['week', 'W', 'Last 7 days'], ['month', 'M', 'Last 30 days']].map(([key, letter, name]) => <button type="button" key={key} aria-label={name} title={name} aria-pressed={value === key} onClick={() => set(key)}>{letter}</button>)}</div>
-  const helped = insights?.today.total ? Math.round(100 * (insights.today.total - insights.today.not_helped) / insights.today.total) : null
   const sees = { inbox: ['Reports', 'Answers that were disliked or need a fix, and questions with no answer.'],
     documents: ['Documents', 'The bot answers only from approved documents.'],
-    overview: ['Overview', 'What residents asked this week, and what still needs work.'] }[tab]
+    overview: ['Overview', 'What residents asked, and what still needs work.'] }[tab]
 
   // The work sections have the same shape: the list to work through, and what helps with it on the side.
   const section = (title, tools, list, aside) => {
@@ -664,9 +648,21 @@ export default function BarangayBot({ active = true }) {
   const rows = list => <ol className="bb-rows bb-next">{list.map(([key, name, tone, note, run]) => <li key={key}><button type="button" title={name} onClick={run}><span><strong>{name}</strong><em className={tone}>{note}</em></span></button></li>)}</ol>
   const toDoRows = once(needed).slice(0, waiting.length ? 1 : 2).map(({ entry, name, times }) => [entry.key, name, why(entry)[0], `${why(entry)[1]}${times > 1 ? `, ${times} times` : ''}`, () => pressRow(entry)])
   if (waiting.length) toDoRows.push(['documents', plural(waiting.length, 'document') + ' to approve', 'warn', docTitle(waiting[0].name), () => go('documents')])
-  const unansweredRows = once(noAnswer)
-  const grouped = counts?.topics.filter(item => item.count >= ENOUGH) ?? [] // questions grouped by meaning, when there are enough
-  const ranked = (grouped.length ? grouped : topics).slice(0, 4)
+  const { span, back } = period
+  const stats = useMemo(() => insights && periodStats(insights.log ?? [], { span, back, since: insights.since, kept: insights.retention_days, open: insights.open_hours }), [insights, span, back])
+  const inPeriod = entry => entry.at >= stats.from && entry.at < stats.to
+  const thisOne = { day: 'today', week: 'this week', month: 'this month' }[span], inName = back ? `${span === 'day' ? 'on' : 'in'} that ${span}` : thisOne
+  const lastOne = { day: back ? 'the day before' : 'yesterday by this time', week: back ? 'the week before' : 'last week by now', month: back ? 'the month before' : 'last month by now' }[span]
+  const change = (now, before) => now === before ? `Same as ${lastOne}` : `${Math.abs(now - before)} ${now > before ? 'more' : 'fewer'} than ${lastOne}`
+  const dots = Math.max(1, Math.ceil((stats?.total ?? 0) / 160)) // questions for each dot, so a busy week still fits
+  const periodPick = <div className="bb-period" role="group" aria-label="Period">
+    <div className="bb-filter bb-span"><i aria-hidden="true" style={{ transform: `translateX(${['day', 'week', 'month'].indexOf(span) * 32}px)` }} />{[['day', 'D', 'Day'], ['week', 'W', 'Week'], ['month', 'M', 'Month']].map(([key, letter, name]) => <button type="button" key={key} aria-label={name} title={name} aria-pressed={span === key} onClick={() => setPeriod({ span: key, back: 0 })}>{letter}</button>)}</div>
+    <button type="button" className="bb-step" aria-label={`Earlier ${span}`} disabled={!stats?.canBack} onClick={() => setPeriod({ span, back: back + 1 })}><ChevronLeft size={16} aria-hidden="true" /></button>
+    <span aria-live="polite"><em key={`${span}${back}`}>{periodName(span, back)}</em></span>
+    <button type="button" className="bb-step" aria-label={`Later ${span}`} disabled={!back} onClick={() => setPeriod({ span, back: back - 1 })}><ChevronRight size={16} aria-hidden="true" /></button>
+  </div>
+  const unansweredRows = stats ? once(noAnswer.filter(inPeriod)) : []
+  const fixed = stats ? work.done.filter(inPeriod).length : 0
   const when = (ts, style) => new Date(ts * 1000).toLocaleString('en', style)
   const stateNow = ({ name, version }) => {
     const file = files?.find(entry => entry.name === name), shown = version ?? file?.inUse ?? file?.waiting
@@ -684,51 +680,48 @@ export default function BarangayBot({ active = true }) {
       <div className="bb-top-actions">{uploadButton('Add document')}<button type="button" className="bb-btn main" onClick={openChat}><MessageCircle size={16} aria-hidden="true" />Test the bot</button></div>
     </header>
     <div className="bb-bar">
-      <Tabs items={tabs} value={pick} onChange={go} />
+      <Tabs items={tabs} value={tab} onChange={go} />
       <div className="bb-meta">
+        {insights && <Fold open={tab === 'overview'}>{periodPick}</Fold>}
         <div className="bb-status"><div className="bb-state" role="status">{!loading && <span className={`bb-live ${online ? '' : 'off'}`}><i aria-hidden="true" />{online ? 'Online' : 'Offline'}</span>}{clock && <time className="bb-when">{clock}</time>}</div>
-        <button type="button" className="bb-round bb-tip" onClick={refresh} disabled={refreshing} aria-label="Refresh" data-tip={loading || online ? ['Refresh', clock].filter(Boolean).join('. ') : ['The bot is off. Turn it on in the Services App', clock].filter(Boolean).join('. ')}><RefreshArrow spin={refreshing} /></button><Guide days={insights?.retention_days ?? 90}>{insights && <StaffTests on={tests} change={countTests} staff={insights.staff} ratings={insights.reasons ? insights.feedback : null} />}</Guide></div>
+        <button type="button" className="bb-round bb-tip" onClick={refresh} disabled={refreshing} aria-label="Refresh" data-tip={loading || online ? ['Refresh', clock].filter(Boolean).join('. ') : ['The bot is off. Turn it on in the Services App', clock].filter(Boolean).join('. ')}><RefreshArrow spin={refreshing} /></button><Guide page={tab} days={insights?.retention_days ?? 90}>{insights && <StaffTests on={tests} change={countTests} staff={insights.staff} ratings={insights.reasons ? insights.feedback : null} />}</Guide></div>
       </div>
     </div>
 
-    <div className={`bb-view${way ? ' moved' : ''}${pick === tab ? '' : ' out'}`} style={{ '--way': way }} ref={view} id="bb-view" role="tabpanel" aria-labelledby={`bb-tab-${tab}`} key={tab}>
+    <div className={`bb-view${way ? ' moved' : ''}`} style={{ '--way': way }} ref={view} id="bb-view" role="tabpanel" aria-labelledby={`bb-tab-${tab}`} key={tab}>
       {!insights && tab !== 'documents' && (loading ? tab === 'inbox' ? <Card>{ghosts}</Card> : <div className="bb-board" role="status" aria-label="Loading">{['hero', 'line', 'days', 'quarter', 'quarter', 'quarter', 'quarter'].map((kind, index) => <i key={index} className={`bb-ghost ${kind}`} />)}</div> : <Card>{noData}</Card>)}
 
 
       {insights && tab === 'overview' && <div className="bb-board">
-        <Card className="hero" over={`${{ day: 'Today', week: 'This week', month: 'This month' }[askedSpan]}, one dot for ${dots > 1 ? `every ${dots} questions` : 'each question'}`} title="Questions from residents">
-          {spanSwitch(askedSpan, setAskedSpan)}
+        <Card className="hero" over={`One dot for ${dots > 1 ? `every ${dots} questions` : 'each question'}`} title="Questions from residents">
           <Ribbon online={online || loading} />
-          <div className="bb-hero"><p className="bb-figure"><strong><Roll value={inSpan.total} /></strong></p>
-            <dl><div><dt><Mark className="start" tip="Filled dots: the bot answered"><i className="bb-dot" aria-hidden="true" />Answered</Mark></dt><dd>{inSpan.answered}</dd></div><div><dt><Mark className="start link" tip="Hollow dots: see the list" onClick={() => go('inbox', 'gaps')}><i className="bb-dot open" aria-hidden="true" />Not answered</Mark></dt><dd>{inSpan.unanswered}</dd></div></dl></div>
-          <Dots key={askedSpan} total={inSpan.answered + inSpan.unanswered} filled={inSpan.answered} each={dots} onOpen={() => go('inbox', 'gaps')} />
-          <p className="bb-sub">{!inSpan.total ? `No questions yet ${spanName[askedSpan]}` : <>{askedSpan !== 'day' && <><b>{insights.today.total}</b> came in today. </>}<Mark className="start" tip="Stripes: the hall is closed"><i className="bb-key" aria-hidden="true" /><b>{inSpan.after_hours}</b></Mark> came in while the hall was closed.</>}</p>
+          <div className="bb-hero"><p className="bb-figure"><strong><Roll value={stats.total} /></strong></p>
+            <dl><div><dt><Mark className="start" tip="Filled dots: the bot answered"><i className="bb-dot" aria-hidden="true" />Answered</Mark></dt><dd>{stats.answered}</dd></div><div><dt><Mark className="start link" tip="Hollow dots: see the list" onClick={() => go('inbox', 'gaps')}><i className="bb-dot open" aria-hidden="true" />Not answered</Mark></dt><dd>{stats.unanswered}</dd></div></dl></div>
+          <Dots key={`${span}${back}`} total={stats.answered + stats.unanswered} filled={stats.answered} each={dots} onOpen={() => go('inbox', 'gaps')} />
+          <p className="bb-sub">{!stats.total ? `No questions ${back ? inName : `yet ${thisOne}`}` : <>{stats.previous && <><b>{change(stats.total, stats.previous.total)}</b>. </>}<Mark className="start" tip="Stripes: the hall is closed"><i className="bb-key" aria-hidden="true" /><b>{stats.after_hours}</b></Mark> came in while the hall was closed.</>}</p>
         </Card>
-        <Card className="line" title="Busiest hour">
-          {spanSwitch(hourSpan, setHourSpan)}
-          <HourLine key={hourSpan} hours={insights.hours_by?.[hourSpan] ?? insights.hours} when={spanName[hourSpan]} open={insights.open_hours} />
+        <Card className="line" title="Answers found">
+          <p className="bb-sub">{stats.rate == null ? `No questions ${inName}` : stats.previous?.rate == null ? plural(stats.answered + stats.unanswered, 'question') : stats.rate === stats.previous.rate ? `Same as ${lastOne}` : <><b>{stats.rate > stats.previous.rate ? 'Up' : 'Down'} {Math.abs(stats.rate - stats.previous.rate)} points</b> from {lastOne}</>}</p>
+          <div className="bb-found">
+            <FoundRing found={stats.rate} />
+            <dl className="bb-split"><div><dd>{stats.answered}</dd><dt><i className="yes" aria-hidden="true" />Found</dt></div><div><dd>{stats.unanswered}</dd><dt><i className="no" aria-hidden="true" />Not found</dt></div></dl>
+          </div>
+          <dl className="bb-foot"><div><dt>Disliked</dt><dd>{stats.disliked}{stats.previous && <small>{stats.previous.disliked} before</small>}</dd></div><div><dt>Usual wait</dt><dd>{stats.wait == null ? '–' : `${seconds(stats.wait)} sec`}</dd></div></dl>
         </Card>
-        <Card className="days" title="Last 7 days"><DayBars daily={insights.daily} since={insights.since} /></Card>
+        <Card className="days" title={span === 'month' ? 'Week by week' : 'Day by day'}><Bars key={`${span}${back}`} bars={stats.bars} /></Card>
 
+        <Card className="quarter" title="Most asked topics">
+          {stats.topics.length ? <ol className="bb-topasks">{stats.topics.slice(0, 4).map(({ topic, count }) => <li key={topic}><span title={topic}>{topic}</span><b>{count}</b></li>)}</ol>
+            : <Empty title="No questions">Nothing was asked {inName}.</Empty>}
+        </Card>
         <Card className="quarter" title="No answer yet" actions={[['See all questions with no answer', ArrowUpRight, () => go('inbox', 'gaps')]]}>
           {unansweredRows.length ? <><p className="bb-sub bb-clear">Not in your documents. Press one to answer it.</p>{rows(unansweredRows.slice(0, 2).map(({ entry, name, times }) => [entry.key, name, '', `Asked ${times === 1 ? 'once' : `${times} times`}`, () => pressRow(entry)]))}</>
-            : <Empty title="Nothing is missing">Every question had an answer.</Empty>}
+            : <Empty title={stats.unanswered ? 'Nothing left open' : 'Nothing is missing'}>{stats.unanswered ? `Questions from ${back ? 'that time' : thisOne} are no longer waiting here.` : `No question went unanswered ${inName}.`}</Empty>}
         </Card>
-        <Card className="quarter" title="Answers found this week">
-          <p className="bb-sub">{found == null ? 'No questions yet' : plural(insights.outcomes.answered + unanswered, 'question')}</p>
-          <div className="bb-found">
-            <FoundRing found={found} />
-            <dl className="bb-split"><div><dd>{insights.outcomes.answered}</dd><dt><i className="yes" aria-hidden="true" />Found</dt></div><div><dd>{unanswered}</dd><dt><i className="no" aria-hidden="true" />Not found</dt></div></dl>
-          </div>
-          <dl className="bb-foot"><div><dt>Found today</dt><dd>{helped == null ? '–' : `${helped}%`}</dd></div><div><dt>Usual wait</dt><dd>{speed == null ? '–' : `${seconds(speed)} sec`}</dd></div></dl>
-        </Card>
-        <Card className="quarter" title="Most asked topics">
-          {ranked.length ? <><ol className="bb-topasks">{ranked.map(({ topic, count }) => <li key={topic}><span title={topic}>{topic}</span><b>{count}</b></li>)}</ol>{grouped.length > 0 && counts.tests && <p className="bb-sub">Staff tests only so far.</p>}</>
-            : <Empty title="No questions yet">Topics will appear here once residents ask.</Empty>}
-        </Card>
+        <Card className="quarter" title="Busiest hour"><HourLine key={`${span}${back}`} hours={stats.hours} when={inName} open={insights.open_hours} live={!back} /></Card>
         <Card className="quarter" title="Do next" actions={[['Open Reports', ArrowUpRight, () => go('inbox')]]}>
-          {toDoRows.length ? <><p className="bb-sub bb-clear"><b>{mine}</b> {mine === 1 ? 'report needs' : 'reports need'} you{away > 0 && <>, <b>{away}</b> with the Captain</>}.{oldest > 0 && ` Oldest: ${when(oldest / 1000, { month: 'short', day: 'numeric' })}.`}</p>{rows(toDoRows)}</>
-            : <Empty title="Nothing needs you">{away > 0 ? `${away} waiting for the Captain.` : 'Reported answers will appear in Reports.'}</Empty>}
+          {toDoRows.length ? <><p className="bb-sub bb-clear"><b>{mine}</b> {mine === 1 ? 'report needs' : 'reports need'} you{away > 0 && <>, <b>{away}</b> with the Captain</>}.{oldest > 0 && ` Oldest: ${when(oldest / 1000, { month: 'short', day: 'numeric' })}.`}{fixed > 0 && <> <b>{fixed}</b> fixed {inName}.</>}</p>{rows(toDoRows)}</>
+            : <Empty title="Nothing needs you">{fixed > 0 ? `${fixed} fixed ${inName}.` : away > 0 ? `${away} waiting for the Captain.` : 'Reported answers will appear in Reports.'}</Empty>}
         </Card>
       </div>}
 

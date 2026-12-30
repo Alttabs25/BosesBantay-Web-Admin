@@ -43,7 +43,7 @@
 .bb-theme .bb-top-actions .bb-btn svg { transition:transform var(--t-slow) var(--spring); } .bb-theme .bb-top-actions label:hover svg { } .bb-theme .bb-top-actions .main:hover svg { } .bb-theme .bb-round:hover:not(:disabled) svg:not(.spin) { } .bb-round svg { transition:transform var(--t-slow) var(--ease); }
 .bb-tag { flex-shrink:0; padding:3px 10px; border-radius:var(--r-md); font-size:13px; line-height:18px; font-weight:500; white-space:nowrap; } .bb-tag.warn { background:#fcefdc; color:var(--warn); } .bb-tag.bad { background:#fdecea; color:var(--bad); }
 /* Switching: the old section slips away, the new one follows from the side of its tab */
-.bb-page { overflow-x:clip; } .bb-view { animation:bb-fade .2s; } .bb-view.moved { animation:bb-in .2s var(--ease); } .bb-view.moved .bb-card { animation:none; } .bb-view.out { animation:bb-out .18s ease-in forwards; pointer-events:none; } .bb-privacy { padding:16px 4px 0 !important; color:var(--muted); font-size:13px; }
+.bb-page { overflow-x:clip; } .bb-view { animation:bb-fade .2s; } .bb-view.moved { animation:bb-in .2s var(--ease); } .bb-view.moved .bb-card { animation:none; } .bb-privacy { padding:16px 4px 0 !important; color:var(--muted); font-size:13px; }
 
 /* Cards */
 .bb-card { position:relative; display:flex; flex-direction:column; min-width:0; padding:20px 22px; animation:bb-rise .25s var(--ease) backwards; } .bb-card > :not(.bb-shell,.bb-corner,.bb-ribbon) { position:relative; }
@@ -161,7 +161,6 @@
 @property --l { syntax:'<length>'; inherits:true; initial-value:0px; }
 @property --r { syntax:'<length>'; inherits:true; initial-value:0px; }
 @keyframes bb-in { from { opacity:0; transform:translateX(calc(var(--way)*28px)); } }
-@keyframes bb-out { to { opacity:0; transform:translateX(calc(var(--way)*-14px)); } }
 @keyframes bb-list { from { opacity:0; transform:translateY(-6px) scale(.98); } }
 @keyframes bb-jump { from { opacity:0; transform:translateY(.55em) rotate(5deg); } }
 @keyframes bb-arc { from { stroke-dasharray:0 var(--around); } }
@@ -920,8 +919,6 @@
 .bb-theme .bb-card .bb-next em.bad { color:var(--bad); } .bb-theme .bb-card .bb-next em.warn { color:var(--warn); }
 .bb-theme .bb-card .bb-rows.bb-next li > * { padding:6px 10px; }
 .bb-theme .bb-card em.bb-rose { display:inline; margin-left:6px; color:var(--sky); font-size:12px; font-style:normal; font-weight:600; }
-.bb-theme .bb-card .bb-filter.bb-span { position:absolute; z-index:2; top:12px; right:12px; flex-wrap:nowrap; gap:2px; margin:0; padding:2px; }
-.bb-theme .bb-card .bb-span button { display:grid; place-items:center; width:28px; min-height:26px; height:26px; padding:0; font-size:12px; font-weight:600; }
 /* Most asked topics: a plain list. */
 .bb-theme .bb-card .bb-topasks { flex:1; display:flex; flex-direction:column; margin:8px 0 0 !important; padding:0; list-style:none; }
 .bb-topasks li { display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding:12px 0; color:var(--ink); font-size:13px; line-height:18px; }
@@ -947,3 +944,31 @@
 .bb-foot > div { padding:8px 12px; border-radius:var(--r-md); background:var(--soft); }
 .bb-theme .bb-card .bb-foot dt { color:var(--muted); font-size:12px; line-height:16px; }
 .bb-theme .bb-card .bb-foot dd { margin:2px 0 0; color:var(--ink); font-size:16px; line-height:20px; font-weight:600; font-variant-numeric:tabular-nums; }
+/* One period for the whole Overview: day, week or month, and which one. */
+.bb-period { display:flex; width:max-content; align-items:center; gap:2px; padding:0 4px; white-space:nowrap; }
+.bb-theme .bb-period .bb-span { position:relative; flex-wrap:nowrap; gap:2px; margin:0 6px 0 0; padding:2px; }
+.bb-theme .bb-period .bb-span button { display:grid; place-items:center; width:30px; min-height:30px; height:30px; padding:0; font-size:12px; font-weight:600; }
+.bb-theme .bb-period .bb-step { display:grid; place-items:center; width:30px; height:30px; padding:0; border-radius:999px; color:var(--ink); transition:background-color var(--t-fast) var(--ease); }
+.bb-theme .bb-period .bb-step:hover:not(:disabled) { background:var(--soft); } .bb-theme .bb-period .bb-step:disabled { opacity:.45; }
+.bb-period > span { min-width:104px; color:var(--ink); font-size:13px; font-weight:600; text-align:center; font-variant-numeric:tabular-nums; }
+.bb-theme .bb-card .bb-foot small { margin-left:6px; color:var(--muted); font-size:12px; font-weight:400; }
+.bb-bars button:disabled { cursor:default; opacity:.45; }
+/* The period opens out of the middle bar on Overview, the chosen letter slides, and a new date slides in. */
+.bb-widen { flex:none; overflow:hidden; margin-right:auto; opacity:0; transition:width .25s var(--ease),opacity .2s var(--ease),margin .25s var(--ease); }
+.bb-widen:not(.open) { margin-right:-6px; } .bb-widen.open { opacity:1; }
+.bb-widen > div { width:max-content; transform:translateX(-10px); transition:transform .25s var(--ease); } .bb-widen.open > div { transform:none; }
+.bb-period .bb-span > i { position:absolute; top:2px; left:2px; width:30px; height:30px; border-radius:999px; background:#fff; box-shadow:var(--sh-1); transition:transform .35s cubic-bezier(.22,1,.36,1); }
+.bb-theme .bb-period .bb-span button, .bb-theme .bb-period .bb-span button[aria-pressed="true"] { position:relative; background:transparent; box-shadow:none; }
+.bb-period > span em { display:block; font-style:normal; animation:bb-rise .3s cubic-bezier(.22,1,.36,1); }
+/* Help: what this section's words mean. */
+.bb-theme .bb-guide-list { width:320px; }
+.bb-help { display:grid; gap:10px; margin:0; white-space:normal; text-align:left; }
+.bb-theme .bb-help dt { color:var(--ink); font-size:13px; line-height:18px; font-weight:600; }
+.bb-theme .bb-help dd { margin:0; color:var(--muted); font-size:13px; line-height:18px; }
+.bb-guide-list h4 { margin:12px 0 8px; padding-top:12px; border-top:1px solid var(--line); color:var(--ink); font-size:13px; line-height:18px; font-weight:600; text-align:left; }
+.mark.pale { width:10px; height:10px; border-radius:50%; background:#cbdcf9; }
+.bb-theme .bb-frame .bb-status .bb-round.on:hover:not(:disabled) { background:var(--ink); color:#fff; }
+.bb-theme .bb-guide-list { width:360px; }
+.bb-theme .bb-guide-list ul { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; }
+.bb-theme .bb-guide-list li:last-child { grid-column:1 / -1; }
+.bb-dots { animation:bb-fade .2s .15s backwards; } .bb-dots circle { animation:none; }

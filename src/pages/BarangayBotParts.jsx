@@ -176,6 +176,7 @@ export function Ribbon({ online }) {
     const canvas = ref.current, pen = canvas.getContext('2d'), still = calm() || !online
     const [light, middle, deep] = online ? ['122,176,250', '38,112,226', '18,64,160'] : ['176,186,200', '140,152,170', '112,125,145']
     let frame = 0, last = 0, visible = true, tilt = 0, aim = 0
+    const after = performance.now() + 450
     const STRANDS = 56, STEPS = 110
     const draw = time => {
       const w = canvas.clientWidth, h = canvas.clientHeight, ratio = Math.min(2, devicePixelRatio || 1)
@@ -202,7 +203,7 @@ export function Ribbon({ online }) {
         pen.stroke()
       }
     }
-    const loop = time => { if (time - last > 30) { last = time; draw(time) } frame = visible ? requestAnimationFrame(loop) : 0 }
+    const loop = time => { if (time - last > 30 && (time > after || !last)) { last = time; draw(time) } frame = visible ? requestAnimationFrame(loop) : 0 }
     const follow = event => { aim = (event.clientX / innerWidth - .5) * 1.4 }
     const see = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; if (still) draw(2600); else if (visible && !frame) frame = requestAnimationFrame(loop) })
     see.observe(canvas); if (!still) addEventListener('pointermove', follow)
@@ -223,12 +224,12 @@ export function Dots({ total, filled, each, onOpen }) {
   const count = Math.ceil(total / each), blue = Math.round(filled / each), rows = 4, columns = Math.ceil(count / rows)
   if (!count) return null
   return <svg className="bb-dots" width={columns * 9} viewBox={`0 0 ${columns * 9} ${rows * 9}`} aria-hidden="true" onClick={event => { if (event.target.classList.contains('open')) onOpen() }}>
-    {Array.from({ length: count }, (_, index) => <circle key={index} className={index < blue ? '' : 'open'} cx={Math.floor(index / rows) * 9 + 4} cy={index % rows * 9 + 4.5} r={index < blue ? 3 : 2.5} style={{ animationDelay: `${300 + Math.floor(index / rows) * 16}ms` }} />)}
+    {Array.from({ length: count }, (_, index) => <circle key={index} className={index < blue ? '' : 'open'} cx={Math.floor(index / rows) * 9 + 4} cy={index % rows * 9 + 4.5} r={index < blue ? 3 : 2.5} />)}
   </svg>
 }
 
 /** Questions in each hour as a line, with stripes over the hours the hall is closed and a mark at the time now. Pointing at it reads out one hour. */
-export function HourLine({ hours, open, when = 'this week' }) {
+export function HourLine({ hours, open, when = 'this week', live = true }) {
   const [at, setAt] = useState(null)
   const [now, setNow] = useState(() => new Date())
   useEffect(() => { const timer = setInterval(() => setNow(new Date()), 60000); return () => clearInterval(timer) }, [])
@@ -238,39 +239,39 @@ export function HourLine({ hours, open, when = 'this week' }) {
   const line = hours.map((count, h) => h ? `C${x(h - .5)} ${y(hours[h - 1])} ${x(h - .5)} ${y(count)} ${x(h)} ${y(count)}` : `M0 ${y(count)}`).join('')
   const pick = event => { const box = event.currentTarget.getBoundingClientRect(); setAt(Math.max(0, Math.min(23, Math.round((event.clientX - box.left) / box.width * 23)))) }
   return <>
-    <p className="bb-figure">{quiet ? <strong>–</strong> : <><strong><Roll value={hourLabel(on).split(' ')[0]} /></strong><sup>{hourLabel(on).split(' ')[1]}</sup></>}{at == null ? <Aside mark="now">{openNow ? 'Open now' : 'Closed now'}</Aside> : shut(on) && <Aside mark="closed">Hall closed</Aside>}</p>
-    <p className="bb-sub">{quiet ? `No questions yet ${when}` : <><b>{plural(hours[on], 'question')}</b> in this hour</>}</p>
+    <p className="bb-figure">{quiet ? <strong>–</strong> : <><strong><Roll value={hourLabel(on).split(' ')[0]} /></strong><sup>{hourLabel(on).split(' ')[1]}</sup></>}{at == null ? live && <Aside mark="now">{openNow ? 'Open now' : 'Closed now'}</Aside> : shut(on) && <Aside mark="closed">Hall closed</Aside>}</p>
+    <p className="bb-sub">{quiet ? `No questions ${live ? 'yet ' : ''}${when}` : <><b>{plural(hours[on], 'question')}</b> in this hour</>}</p>
     <div className="bb-line" onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setAt(null)}>
       <span className="bb-closed" style={{ left: 0, width: `${open[0] / 23 * 100}%` }} aria-hidden="true" /><span className="bb-closed" style={{ right: 0, width: `${(23 - open[1]) / 23 * 100}%` }} aria-hidden="true" />
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
         <defs><linearGradient id="bb-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1f66d6" stopOpacity=".16" /><stop offset="1" stopColor="#1f66d6" stopOpacity="0" /></linearGradient></defs>
         <path d={`${line}V${H}H0Z`} fill="url(#bb-area)" /><path className="bb-stroke" d={line} fill="none" vectorEffect="non-scaling-stroke" />
       </svg>
-      <span className="bb-clock" style={{ left: `${Math.min(1, (now.getHours() + now.getMinutes() / 60) / 23) * 100}%` }} aria-hidden="true" />
+      {live && <span className="bb-clock" style={{ left: `${Math.min(1, (now.getHours() + now.getMinutes() / 60) / 23) * 100}%` }} aria-hidden="true" />}
       {!quiet && <i style={{ left: `${on / 23 * 100}%`, top: `${y(hours[on])}%` }} aria-hidden="true" />}
     </div>
     <p className="bb-axis" aria-hidden="true"><span>12 AM</span><span className="mid">Hall hours</span><span>11 PM</span></p>
   </>
 }
 
-/** Questions on each day. Weekend bars are striped, as the hall is closed. The dashed line is the average of the days before today.
-    Pointing at, focusing or tapping a bar reads out that day. */
-export function DayBars({ daily, since }) {
-  const [picked, setPicked] = useState(null)
-  const max = Math.max(1, ...daily.map(day => day.count)), on = picked ?? daily.length - 1
-  // Days before the question log began say nothing, and one or two days are not yet a usual amount.
-  const past = daily.slice(0, -1).filter(day => !since || day.date >= since), mean = past.length > 2 ? past.reduce((sum, day) => sum + day.count, 0) / past.length : 0
-  const more = Math.round(daily[on].count - mean), today = on === daily.length - 1
-  // Today is not over yet, so a lower number so far says nothing.
-  const usual = more > 0 ? `${more} more than usual` : more < 0 && !today ? `${-more} fewer than usual` : `Usually ${Math.round(mean)}`
-  const closed = index => [0, 6].includes(new Date(`${daily[index].date}T00:00:00`).getDay())
-  const name = (index, style) => index === daily.length - 1 ? 'today' : `on ${new Date(`${daily[index].date}T00:00:00`).toLocaleDateString('en', { weekday: style })}`
+/** Questions on each day of a week, or each week of a month. Weekend bars are striped, as the hall is closed. The dashed line is the average of the ones before.
+    Pointing at, focusing or tapping a bar reads it out. */
+export function Bars({ bars }) {
+  const [at, setAt] = useState(null)
+  const start = bars.findIndex(bar => bar.picked), busiest = bars.reduce((best, bar, index) => bar.count > bars[best].count ? index : best, 0)
+  const on = at ?? (start < 0 ? busiest : start), shown = bars[on]
+  const max = Math.max(1, ...bars.map(bar => bar.count))
+  // Days before the question log began say nothing, and one or two are not yet a usual amount.
+  const counted = bars.filter(bar => !bar.later && !bar.before), past = counted.slice(0, -1), mean = past.length > 2 ? past.reduce((sum, bar) => sum + bar.count, 0) / past.length : 0
+  const more = Math.round(shown.count - mean), going = shown.name.startsWith('today') || shown.name.startsWith('this week')
+  // What is not over yet is not called fewer than usual.
+  const usual = more > 0 ? `${more} more than usual` : more < 0 && !going ? `${-more} fewer than usual` : `Usually ${Math.round(mean)}`
   return <>
-    <p className="bb-figure"><strong><Roll value={daily[on].count} /></strong>{picked != null && closed(on) ? <Aside mark="closed">Hall closed</Aside> : mean > 0 && <Aside mark="mean">{usual}</Aside>}</p>
-    <p className="bb-sub">{daily[on].count === 1 ? 'question' : 'questions'} <b>{name(on, 'long')}</b></p>
-    <ol className="bb-bars" onPointerLeave={() => setPicked(null)} style={{ '--mean': mean / max }}>{daily.map((day, index) => <li key={day.date} className={`${index === on ? 'on' : ''}${closed(index) ? ' shut' : ''}`}>
-      <button type="button" aria-label={`${plural(day.count, 'question')} ${name(index, 'long')}${closed(index) ? ', hall closed' : ''}`} onPointerEnter={() => setPicked(index)} onFocus={() => setPicked(index)} onClick={() => setPicked(index)}><i style={{ height: `${Math.max(5, 100 * day.count / max)}%`, animationDelay: `${200 + index * 50}ms` }} /></button>
-      <span>{new Date(`${day.date}T00:00:00`).toLocaleDateString('en', { weekday: 'short' }).slice(0, 2)}</span></li>)}{mean > 0 && <li className="bb-mean" aria-hidden="true" />}</ol>
+    <p className="bb-figure"><strong><Roll value={shown.count} /></strong>{at != null && shown.shut ? <Aside mark="closed">Hall closed</Aside> : mean > 0 && <Aside mark="mean">{usual}</Aside>}</p>
+    <p className="bb-sub">{shown.count === 1 ? 'question' : 'questions'} <b>{shown.name}</b></p>
+    <ol className="bb-bars" onPointerLeave={() => setAt(null)} style={{ '--mean': mean / max }}>{bars.map((bar, index) => <li key={bar.key} className={`${index === on ? 'on' : ''}${bar.shut ? ' shut' : ''}`}>
+      <button type="button" disabled={bar.later} aria-label={`${plural(bar.count, 'question')} ${bar.name}${bar.shut ? ', hall closed' : ''}`} onPointerEnter={() => !bar.later && setAt(index)} onFocus={() => setAt(index)} onClick={() => setAt(index)}><i style={{ height: bar.later ? 0 : `${Math.max(3, bar.count / max * 100)}%` }} aria-hidden="true" /></button>
+      <span>{bar.label}</span></li>)}{mean > 0 && <li className="bb-mean" aria-hidden="true" />}</ol>
   </>
 }
 
@@ -286,13 +287,33 @@ export function Rising({ topics, onAsk, canAsk, disabled }) {
 }
 
 /** What each mark on the page means. Every mark has one meaning everywhere, so a new mark must be added here too. */
+// What the help button says, for each section of the page.
+const HELP = {
+  overview: ['Reading the Overview', [
+    ['D, W, M', 'Count one day, one week (Monday to Sunday) or one month.'],
+    ['Arrows', 'Go to the one before, or back again. Every card follows.'],
+    ['Compared with', 'The same part of the one before, so half a week is not set against a whole week.'],
+    ['Do next', 'Always what is open now, even when you look at a past week.'],
+    ['No answer yet', 'Questions stay listed for 14 days.'],
+  ]],
+  inbox: ['Using Reports', [
+    ['Open', 'Disliked answers, and fixes that were started.'],
+    ['No answer', 'Questions the bot could not answer in the last 14 days. Nothing is required.'],
+    ['Done', 'Work that is finished.'],
+    ['Approval', 'A change reaches residents only after the Captain or the Administrator approves it.'],
+  ]],
+  documents: ['Using Documents', [
+    ['In use', 'The bot answers only from approved documents.'],
+    ['Waiting', 'A new or changed document is not used until it is approved.'],
+    ['Versions', 'Earlier versions are kept under their own document.'],
+  ]],
+}
 const MARKS = [
-  ['dot', 'Questions, or answered'], ['dot open', 'Not answered'], ['bar', 'Other days'], ['closed', 'The hall is closed'], ['mean', 'The usual amount'],
-  ['now', 'Now, or today'], ['past', 'Last week'], ['dot amber', 'A person should look at this'], ['dot red', 'Offline, or marked not helpful'], ['dot green', 'Online'],
-  ['loop', 'Moves while the bot is online. Grey when it is offline'],
+  ['dot', 'Questions, answered or found'], ['dot open', 'Not answered'], ['dot pale', 'Not found'], ['closed', 'The hall is closed'], ['mean', 'The usual amount'],
+  ['now', 'The time now'], ['dot green', 'The bot is online'], ['dot red', 'The bot is offline'], ['loop', 'Moves while the bot is online'],
 ]
-/** The "?" button and its list of marks. It closes with Escape, or by choosing anything outside it. */
-export function Guide({ days, children }) {
+/** The "?" button and the help for the section that is open. It closes with Escape, or by choosing anything outside it. */
+export function Guide({ page, days, children }) {
   const [open, setOpen] = useState(false)
   const root = useRef(null)
   useEffect(() => {
@@ -302,12 +323,26 @@ export function Guide({ days, children }) {
     addEventListener('pointerdown', away); addEventListener('keydown', key)
     return () => { removeEventListener('pointerdown', away); removeEventListener('keydown', key) }
   }, [open])
+  const [title, rows] = HELP[page] ?? HELP.overview
   return <div className="bb-guide" ref={root}>
-    <button type="button" className={`bb-round${open ? ' on' : ' bb-tip'}`} aria-label="What the marks mean" data-tip="What the marks mean" aria-expanded={open} onClick={() => setOpen(!open)}><CircleHelp size={17} aria-hidden="true" /></button>
-    <div className={`bb-guide-list${open ? ' open' : ''}`} inert={!open} role="region" aria-label="What the marks mean"><h3>What the marks mean</h3>
-      <ul>{MARKS.map(([kind, text]) => <li key={kind}><span aria-hidden="true"><i className={`mark ${kind}`} /></span>{text}</li>)}</ul>
+    <button type="button" className={`bb-round${open ? ' on' : ' bb-tip'}`} aria-label="Help" data-tip="Help" aria-expanded={open} onClick={() => setOpen(!open)}><CircleHelp size={17} aria-hidden="true" /></button>
+    <div className={`bb-guide-list${open ? ' open' : ''}`} inert={!open} role="region" aria-label="Help"><h3>{title}</h3>
+      <dl className="bb-help">{rows.map(([term, text]) => <div key={term}><dt>{term}</dt><dd>{text}</dd></div>)}</dl>
+      {page === 'overview' && <><h4>Marks</h4><ul>{MARKS.map(([kind, text]) => <li key={kind}><span aria-hidden="true"><i className={`mark ${kind}`} /></span>{text}</li>)}</ul></>}
       <p className="bb-privacy"><Lock size={14} aria-hidden="true" />Questions are saved without names, contact numbers or addresses, and deleted after {days} days.</p>{children}</div>
   </div>
+}
+
+/** A part of a bar that opens and closes by its width, and follows its content when that changes. */
+export function Fold({ open, children }) {
+  const inner = useRef(null), [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const read = () => setWidth(inner.current.offsetWidth)
+    read()
+    const watch = new ResizeObserver(read); watch.observe(inner.current)
+    return () => watch.disconnect()
+  }, [])
+  return <div className={`bb-widen${open ? ' open' : ''}`} inert={!open} style={{ width: open ? width : 0 }}><div ref={inner}>{children}</div></div>
 }
 
 /** Ring for one share, with an optional thin inner ring for a second one. The wording beside it always gives the counts. */

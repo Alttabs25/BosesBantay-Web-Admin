@@ -81,7 +81,7 @@ export async function readInsights(days = 7, tests = false) {
   const reasons = await hasColumns('bot_questions', 'reason,checked_at')
   const from = () => supabase.from('bot_questions').select(`id,asked_at,topic,flag,question,outcome,got,ms,source,fees,answer,feedback${reasons ? ',reason,checked_at' : ''}`).eq('barangay', BARANGAY)
   const [rows, oldest] = await Promise.all([
-    all(() => from().gte('asked_at', new Date(Date.now() - Math.max(2 * days, OFTEN_DAYS) * DAY).toISOString()).order('asked_at').order('id')),
+    all(() => from().gte('asked_at', new Date(Date.now() - KEPT_DAYS * DAY).toISOString()).order('asked_at').order('id')),
     from().eq('source', 'resident').neq('outcome', 'smalltalk').order('asked_at').limit(1),
   ])
   if (oldest.error) throw new Error('The database did not accept this request. Please sign in again.')
@@ -287,8 +287,9 @@ function toCheck(rows) {
 export function summarize(rows, days = 7, first = null, now = Date.now(), tests = false) {
   // A held answer was not given, so it counts as not answered, but no document is missing.
   // A refused question about a known barangay topic is really one that the documents do not cover. Any other refused question is for staff to sort.
-  const month = rows.map(row => ({ ...row, ...(row.outcome === 'held' && { held: true, outcome: 'failed', got: 'failed' }), ...(refusedOne(row) && (row.topic === 'Other' ? { refused: true } : { outcome: 'not_in_documents', got: 'not_in_documents' })), time: new Date(row.asked_at).getTime() }))
-  const timed = month.filter(row => row.time >= now - 2 * days * DAY) // two periods, except for what residents ask often
+  const all = rows.map(row => ({ ...row, ...(row.outcome === 'held' && { held: true, outcome: 'failed', got: 'failed' }), ...(refusedOne(row) && (row.topic === 'Other' ? { refused: true } : { outcome: 'not_in_documents', got: 'not_in_documents' })), time: new Date(row.asked_at).getTime() }))
+  const month = all.filter(row => row.time >= now - OFTEN_DAYS * DAY) // for what residents ask often, and what staff marked
+  const timed = all.filter(row => row.time >= now - 2 * days * DAY) // two periods
   const recent = timed.filter(row => row.time >= now - days * DAY)
   // Test questions from this page are not residents' questions. They are counted only while staff ask for that.
   const counted = row => tests || row.source === 'resident'
@@ -323,20 +324,15 @@ export function summarize(rows, days = 7, first = null, now = Date.now(), tests 
   const missed_rows = gone.map(row => ({ id: row.id, topic: row.topic, question: row.question ?? null, answer: row.answer ?? null, outcome: row.refused ? 'refused' : row.outcome, time: row.time, test: row.source !== 'resident', reported: row.feedback === 'down' && !row.checked_at,
     answered: row.question ? good.find(item => item.time >= row.time && sameQuestion(item.question, row.question))?.time ?? null : null }))
   const noon = new Date(now); noon.setHours(12, 0, 0, 0)
-  // Questions at each hour of the day: today, the last week and the last month, for the switch on Busiest hour.
-  const perHour = list => list.reduce((all, row) => { all[new Date(row.time).getHours()]++; return all }, Array(24).fill(0))
-  const lastMonth = month.filter(row => counted(row) && row.outcome !== 'smalltalk' && row.time >= now - OFTEN_DAYS * DAY)
-  // The same three periods for the card about residents' questions.
-  const tally = list => { const count = key => list.filter(row => got(row) === key).length
-    return { total: list.length, answered: count('answered'), unanswered: count('not_in_documents') + count('failed'),
-      after_hours: list.filter(row => { const at = new Date(row.time); return [0, 6].includes(at.getDay()) || at.getHours() < OPEN[0] || at.getHours() >= OPEN[1] }).length } }
   return {
     days, total: real.length, since: start == null ? null : dateOf(start), retention_days: KEPT_DAYS, outcomes,
     answered_rate: judged ? Math.round(100 * outcomes.answered / judged) : null,
     today: { total: today.length, not_helped: today.filter(row => missedOne(got(row))).length },
     speed: { median: speeds.length ? speeds[Math.floor(speeds.length / 2)] : null },
     daily: Array.from({ length: days }, (_, index) => { const date = dateOf(noon.getTime() - (days - 1 - index) * DAY); return { date, count: perDay[date] ?? 0 } }),
-    asked: lately(residents, now), hours, hours_by: { day: perHour(today), week: hours, month: perHour(lastMonth) }, after_hours: after, open_hours: OPEN, counts_by: { day: tally(today), week: tally(real), month: tally(lastMonth) },
+    asked: lately(residents, now), hours, after_hours: after, open_hours: OPEN,
+    // Every question the Overview can go back to, for its day, week and month.
+    log: all.filter(row => counted(row) && row.outcome !== 'smalltalk').map(row => ({ time: row.time, outcome: row.got ?? row.outcome, topic: row.topic, ms: ['answered', 'not_in_documents'].includes(row.outcome) ? row.ms : null, disliked: row.feedback === 'down' })),
     top_topics: rank(topics).filter(([topic]) => topic !== 'Sensitive').slice(0, 6).map(([topic, count]) => ({ topic, count, missed: missed[topic] ?? 0 })),
     rising: { ready, topics: ready ? rising.slice(0, 3) : [] },
     missed_rows, missing: openGaps(missed_rows, []), answered_since: answeredSince(missed_rows),
