@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import ConfirmDialog from './ConfirmDialog'
-import { Plus } from 'lucide-react'
+import { ChevronDown, Plus, RotateCw } from 'lucide-react'
 import Modal from './Modal'
+import '@fontsource-variable/geist'
+import { Card, Empty, Tabs } from '../pages/BarangayBotParts'
+import '../pages/BarangayBot.css'
 import './ComputersPanel.css'
+import { STEPS, addressAnswers, firstFailed, minutesText, nameList, problems, runCheck, speed, timeline, verdict } from './connectionCheck'
 
 // Phase 2: host computers that serve the Barangay-Bot. Each computer joins with
 // a one-time code and reports its health every ~20 seconds (bb_node_heartbeat).
@@ -15,8 +19,11 @@ const displayId = (number) => number
   : 'Not assigned'
 const ONLINE_WINDOW_MS = 60_000
 const REFRESH_MS = 3_000
-const SERVICE_LABELS = { gateway: 'Gateway', whisper: 'Whisper', ollama: 'Ollama' }
-const TABS = [['computers', 'Computers'], ['connection', 'Connection settings']]
+const PREVIOUS_KEY = 'bb-previous-gateway-address'
+const HISTORY_KEY = 'bb-connection-checks'
+const readHistory = () => { try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]') } catch { return [] } }
+const SERVICE_LABELS = { gateway: 'Connection', whisper: 'Voice', ollama: 'AI', bot: 'Chatbot' }
+const TAGS = { green: 'ok', orange: 'warn', red: 'bad', gray: 'plain' }
 
 function relativeTime(value) {
   if (!value) return 'Never'
@@ -24,30 +31,48 @@ function relativeTime(value) {
   if (seconds < 60) return `${seconds} ${seconds === 1 ? 'second' : 'seconds'} ago`
   if (seconds < 3600) return `${Math.round(seconds / 60)} ${Math.round(seconds / 60) === 1 ? 'minute' : 'minutes'} ago`
   if (seconds < 86400) return `${Math.round(seconds / 3600)} ${Math.round(seconds / 3600) === 1 ? 'hour' : 'hours'} ago`
-  return new Date(value).toLocaleString()
-}
-
-// Phase 3: whether this computer is currently answering on the shared public address.
-const POOL_LABELS = {
-  serving: 'Serving residents through the public address.',
-  joined: 'Recently connected to the public address.',
-  waiting: 'Not yet serving. Awaiting the Chatbot API and Ollama.',
-  left: 'Not serving. Disconnected from the public address until its services recover.',
-  paused: 'Not serving. The tunnel on this computer has stopped.',
-  error: 'Not serving. Unable to connect to the public address.',
+  return new Date(value).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 
 function nodeState(node) {
   if (node.status === 'revoked') return { label: 'Revoked', color: 'gray' }
   const fresh = node.last_seen && Date.now() - new Date(node.last_seen).getTime() < ONLINE_WINDOW_MS
   if (!fresh) return { label: 'Offline', color: 'red' }
-  return node.health?.ready ? { label: 'Online', color: 'green' } : { label: 'Degraded', color: 'orange' }
+  return node.health?.ready ? { label: 'Online', color: 'green' } : { label: 'Needs attention', color: 'orange' }
 }
 
-function modelMismatch(node, expected) {
-  const installed = (node.models?.installed || []).map((name) => name.replace(/:latest$/, ''))
-  if (!installed.length || !expected) return []
-  return Object.values(expected).filter((name) => !installed.includes(String(name).replace(/:latest$/, '')))
+// The models a computer needs are the ones its own app reports using, so this
+// check cannot go out of date. ":latest" is ignored, so bge-m3 matches bge-m3:latest.
+function modelMismatch(node) {
+  const bare = (name) => String(name).replace(/:latest$/, '')
+  const installed = (node.models?.installed || []).map(bare)
+  if (!installed.length) return []
+  return [node.models?.chat, node.models?.embedding].filter(Boolean).filter((name) => !installed.includes(bare(name)))
+}
+
+// The Services App reports 'Build 20270102172400' (year, month, day, hour, minute, second). Show the date, with the number small so builds can be compared.
+function Version({ value }) {
+  const match = /^Build (\d{4})(\d\d)(\d\d)(\d\d)(\d\d)\d\d$/.exec(value || '')
+  if (!match) return value || 'Not reported'
+  const [, year, month, day, hour, minute] = match
+  const when = new Date(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute))
+  return <>{when.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}, {when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}<small>{value.slice(6)}</small></>
+}
+
+// What one computer says about itself, in plain words. "Answering residents" is said only when the connection and the chatbot really run.
+function describe(node) {
+  const state = nodeState(node)
+  const live = state.label === 'Online' || state.label === 'Needs attention'
+  const services = Object.entries(SERVICE_LABELS).filter(([key]) => key !== 'bot' || node.health?.bot !== undefined)
+  const off = live ? services.filter(([key]) => node.health?.[key] !== 'online').map(([, label]) => label) : []
+  const seen = relativeTime(node.last_seen).replace(/^(\d+ \w+ ago|Never)$/, (text) => text.toLowerCase())
+  const serving = live && node.health?.gateway === 'online' && (node.health?.bot === undefined || node.health.bot === 'online')
+  let say, rest
+  if (state.label === 'Revoked') { say = 'Access revoked'; rest = 'This computer no longer serves residents.' }
+  else if (state.label === 'Offline') { say = 'Not reporting'; rest = `Last seen ${seen}.` }
+  else if (serving) { say = 'Answering residents'; rest = `Checked in ${seen}.` }
+  else { say = 'Needs attention'; rest = off.length ? `${off.join(' and ')} ${off.length === 1 ? 'is' : 'are'} not running. Please start ${off.length === 1 ? 'it' : 'them'} in the Services App.` : `Checked in ${seen}.` }
+  return { state, live, services, off, say, rest, missing: node.status === 'active' ? modelMismatch(node) : [] }
 }
 
 function friendlyError(error) {
@@ -62,6 +87,12 @@ function friendlyError(error) {
 }
 
 const ENGLISH = { ask: 'Close without saving?', go: 'Close', stay: 'Keep working' }
+
+// Online computers first, then the most recently seen
+const byPresence = (a, b) => {
+  const online = (n) => (n.status === 'active' && nodeState(n).label === 'Online' ? 1 : 0)
+  return online(b) - online(a) || new Date(b.last_seen || 0) - new Date(a.last_seen || 0)
+}
 
 export default function ComputersPanel() {
   const [nodes, setNodes] = useState([])
@@ -79,7 +110,7 @@ export default function ComputersPanel() {
   const [confirm, setConfirm] = useState(null)
   const [gatewayDraft, setGatewayDraft] = useState('')
   const [editing, setEditing] = useState(false)
-  const [selectedId, setSelectedId] = useState(null)
+  const [toggled, setToggled] = useState({}) // what the person opened or closed; an online computer starts open
   const [rename, setRename] = useState(null)
   const [renameError, setRenameError] = useState('')
   const [renaming, setRenaming] = useState(false)
@@ -87,7 +118,33 @@ export default function ComputersPanel() {
   const [addressError, setAddressError] = useState('')
   const [addressCopied, setAddressCopied] = useState(false)
   const [gatewayNotice, setGatewayNotice] = useState('')
+  const [updated, setUpdated] = useState(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const [check, setCheck] = useState(null) // { running, at, result }
+  const [force, setForce] = useState(false)
+  const [history, setHistory] = useState(readHistory)
+  const [fit, setFit] = useState(4)
+  const logList = useRef(null)
+  const nodesRef = useRef([])
+  const [historyCopied, setHistoryCopied] = useState(false)
+  const [previous, setPrevious] = useState(() => { try { return localStorage.getItem(PREVIOUS_KEY) || '' } catch { return '' } })
   const mounted = useRef(true)
+
+  // Show as many recent checks as the free height holds, up to eight
+  useEffect(() => {
+    const box = logList.current
+    if (!box || typeof ResizeObserver === 'undefined') return undefined
+    const measure = () => {
+      const row = box.firstElementChild?.offsetHeight || 33
+      setFit(Math.max(2, Math.min(8, Math.floor(box.clientHeight / row))))
+    }
+    const watcher = new ResizeObserver(measure)
+    watcher.observe(box)
+    measure()
+    return () => watcher.disconnect()
+  }, [tab, history.length])
+
+  useEffect(() => { nodesRef.current = nodes }, [nodes])
 
   const load = useCallback(async () => {
     const [nodeResult, configResult] = await Promise.all([
@@ -101,8 +158,15 @@ export default function ComputersPanel() {
     if (!configResult.error) {
       setConfig(configResult.data || {})
     }
+    setUpdated(new Date())
     setLoading(false)
   }, [])
+
+  const refresh = async () => {
+    setRefreshing(true)
+    await Promise.all([load(), new Promise((done) => setTimeout(done, 450))])
+    if (mounted.current) setRefreshing(false)
+  }
 
   useEffect(() => {
     mounted.current = true
@@ -165,7 +229,7 @@ export default function ComputersPanel() {
     : ''
   const canSave = Boolean(nextAddress) && !addressProblem && nextAddress !== address
 
-  const startEditing = () => { setGatewayDraft(address); setGatewayNotice(''); setAddressError(''); setEditing(true) }
+  const startEditing = (value) => { setForce(false); setGatewayDraft(typeof value === 'string' ? value : address); setGatewayNotice(''); setAddressError(''); setEditing(true) }
   const stopEditing = () => setEditing(false)
   const stopRename = () => { setRename(null); setRenameError('') }
 
@@ -174,6 +238,15 @@ export default function ComputersPanel() {
     if (!canSave) return
     setSaving(true)
     setAddressError('')
+    if (!force) {
+      const reach = await addressAnswers(nextAddress)
+      if (!reach.up) {
+        setAddressError('Nothing answers at this address. If it is wrong, residents cannot reach the chatbot. Select Save anyway to keep it.')
+        setForce(true)
+        setSaving(false)
+        return
+      }
+    }
     const { error: rpcError } = await supabase.rpc('bb_set_gateway_config', {
       p_gateway_url: nextAddress,
       p_expected_models: config?.expected_models || null,
@@ -181,11 +254,44 @@ export default function ComputersPanel() {
     if (rpcError) {
       setAddressError(friendlyError(rpcError))
     } else {
+      if (address) { try { localStorage.setItem(PREVIOUS_KEY, address); setPrevious(address) } catch { /* private browsing */ } }
+      setCheck(null)
       await load()
       setEditing(false)
       setGatewayNotice('The address has been saved. Host computers will apply it the next time their services start.')
     }
     setSaving(false)
+  }
+
+  const startCheck = async () => {
+    if (!address || check?.running) return
+    setCheck({ running: true, at: null, result: null })
+    const { data } = await supabase.auth.getSession()
+    const result = await runCheck(address, data?.session?.access_token)
+    const said = verdict(result)
+    // Which computers were online at this moment, and any service a computer itself reports as off
+    const live = nodesRef.current.filter((item) => item.status === 'active' && ['Online', 'Needs attention'].includes(nodeState(item).label))
+    const online = live.filter((item) => nodeState(item).label === 'Online').map((item) => item.name)
+    const stopped = live.map((item) => ({ name: item.name, services: Object.entries(SERVICE_LABELS).filter(([key]) => item.health?.[key] && item.health[key] !== 'online').map(([, label]) => label) })).filter((item) => item.services.length)
+    const entry = { at: Date.now(), tone: said.tone, failed: firstFailed(result), address: result.address?.ms ?? null, gateway: result.gateway?.ms ?? null, online, stopped }
+    const next = [entry, ...readHistory()].slice(0, 200)
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)) } catch { /* private browsing */ }
+    if (mounted.current) { setHistory(next); setCheck({ running: false, at: new Date(), result }) }
+  }
+
+  const copyHistory = async () => {
+    const name = Object.fromEntries(STEPS.map(([id, label]) => [id, label]))
+    const when = (value) => new Date(value).toLocaleString()
+    const found = problems(history)
+    const rows = history.map((item) => {
+      const issue = found.find((entry) => entry.members.includes(item.at))
+      return [when(item.at), item.tone === 'ok' ? 'Passed' : item.tone === 'warn' ? 'Partly working' : 'Failed', item.failed ? name[item.failed] : '', item.address ?? '', item.gateway ?? '',
+        issue ? `Problem ${issue.n}` : '', issue ? when(issue.start) : '', issue?.end ? when(issue.end) : issue ? 'Still open' : '', issue?.end ? issue.minutes : '', item.online ? `"${item.online.join('; ')}"` : '', `"${(item.stopped || []).map((entry) => `${entry.name}: ${entry.services.join(' and ')}`).join('; ')}"`].join(',')
+    })
+    try {
+      await navigator.clipboard.writeText(['Time,Result,Failed step,Address ms,Chatbot ms,Problem,First failed,Passed again,Minutes between tests,Computers online,Service a computer reported off', ...rows].join('\n'))
+      setHistoryCopied(true); setTimeout(() => setHistoryCopied(false), 2000)
+    } catch { /* clipboard blocked */ }
   }
 
   const copyAddress = async () => {
@@ -196,193 +302,219 @@ export default function ComputersPanel() {
     } catch { setGatewayNotice('The address could not be copied. Please select and copy it manually.') }
   }
 
-  // Left and right arrows move between the two tabs.
-  const moveTab = (event) => {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-    event.preventDefault()
-    const next = tab === 'computers' ? 'connection' : 'computers'
-    setTab(next)
-    document.getElementById(`hosts-tab-${next}`)?.focus()
-  }
-
-  // Show the chosen computer, otherwise the first one that is reporting.
-  const node = nodes.find((item) => item.id === selectedId)
-    || nodes.find((item) => nodeState(item).label === 'Online')
-    || nodes[0]
-  const state = node ? nodeState(node) : null
-  const live = state?.label === 'Online' || state?.label === 'Degraded'
-  const installed = node?.models?.installed || []
-  const missing = node?.status === 'active' ? modelMismatch(node, config?.expected_models) : []
-  const pool = live ? node.health?.pool : null
-  const problem = !node ? ''
-    : missing.length > 0 ? `Missing models: ${missing.join(', ')}. This computer should not serve residents until they are installed.`
-    : state.label === 'Offline' ? 'This computer is not reporting. Please keep it powered on with the BosesBantay Services App open.'
-    : state.label === 'Revoked' ? 'Access has been revoked. This computer no longer serves residents.'
-    : state.label === 'Degraded' ? POOL_LABELS[pool] || 'Some services are unavailable. Please start them in the Services App on this computer.'
-    : ''
+  const total = nodes.filter((item) => item.status === 'active').length
+  const onlineCount = nodes.filter((item) => item.status === 'active' && nodeState(item).label === 'Online').length
+  const tabs = [['computers', 'Computers'], ['connection', 'Connection settings']]
 
   return (
-    <div className="hosts">
-      {(actionError || error) && <p role="alert" className="hosts-error">{actionError || error}</p>}
-
-      {/* Same header pattern as the Blotter Reports list. */}
-      <div className="flex flex-col gap-3 border-b border-gray-200 pb-3 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="shrink-0 text-sm font-semibold text-gray-700">Host computers</h2>
-        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
-          <div role="tablist" aria-label="Services App management" className="hosts-tabs" onKeyDown={moveTab}>
-            {TABS.map(([id, label]) => (
-              <button key={id} type="button" role="tab" id={`hosts-tab-${id}`} aria-selected={tab === id} aria-controls={`hosts-panel-${id}`} tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>{label}</button>
-            ))}
+    <div className="bb-page bb-theme hosts"><div className="bb-frame">
+      <header className="bb-top">
+        <div><h2>Computers</h2><p>The computers that answer residents. Each reports its own health.</p></div>
+        <div className="bb-top-actions"><button type="button" className="bb-btn main" onClick={() => setAddOpen(true)}><Plus size={16} aria-hidden="true" />Add computer</button></div>
+      </header>
+      <div className="bb-bar">
+        <Tabs items={tabs} value={tab} onChange={setTab} label="Computers sections" />
+        <div className="bb-meta">
+          <div className="bb-status">
+            <div className="bb-state" role="status">{!loading && <span className={`bb-live ${onlineCount ? '' : 'off'}`}><i aria-hidden="true" />{onlineCount} of {total} online</span>}{updated && <time className="bb-when">Updated {updated.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>}</div>
+            <button type="button" className="bb-round" onClick={refresh} disabled={refreshing} aria-label="Refresh"><RotateCw size={16} className={refreshing ? 'spin' : undefined} aria-hidden="true" /></button>
           </div>
-          <button type="button" onClick={() => setAddOpen(true)} className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-bb-blue px-3 py-2 text-sm font-semibold text-white hover:bg-bb-blue-dark"><Plus size={16} aria-hidden="true" /> Add computer</button>
         </div>
       </div>
 
-      <section role="tabpanel" id="hosts-panel-computers" aria-labelledby="hosts-tab-computers" hidden={tab !== 'computers'}>
-        <div className="hosts-card">
-          {loading && <p className="hosts-empty">Checking…</p>}
-          {!loading && nodes.length === 0 && !error && (
-            <p className="hosts-empty">No computers have been registered. Select <strong>Add computer</strong>, then enter the code in the BosesBantay Services App on that computer under Setup &gt; This computer.</p>
-          )}
+      <div className="bb-view" id="bb-view" role="tabpanel" aria-labelledby={`bb-tab-${tab}`} key={tab}>
+        {(actionError || error) && <p role="alert" className="bb-note bad hosts-alert">{actionError || error}</p>}
 
-          {node && (
-            <div className="hosts-split">
-              <div className="hosts-side">
-                <h4 id="hosts-list-title">Computers</h4>
-                <ul className="hosts-list" aria-labelledby="hosts-list-title">
-                {nodes.map((item) => {
-                  const itemState = nodeState(item)
-                  return (
-                    <li key={item.id}>
-                      <button type="button" aria-pressed={item.id === node.id} onClick={() => { setSelectedId(item.id); setRename(null); setRenameError('') }} className="hosts-item">
-                        <span className="hosts-item-text">
-                          <span className="hosts-item-name">{item.name}</span>
-                          <span className="hosts-item-meta">Last seen {relativeTime(item.last_seen).toLowerCase()}</span>
-                        </span>
-                        <span className={`hosts-state ${itemState.color}`}><i aria-hidden="true" />{itemState.label}</span>
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-              </div>
-
-              <div className="hosts-detail">
-                <div className="hosts-detail-head">
-                  <div className="hosts-title">
-                    <div className="hosts-title-line">
-                      <h3 title={node.name}>{node.name}</h3>
-                      <span className={`hosts-badge ${state.color}`}><i aria-hidden="true" />{state.label}</span>
-                    </div>
-                    <p className="hosts-id">ID <span>{displayId(node.node_number)}</span></p>
-                    {problem && <p className="hosts-summary">{problem}</p>}
-                  </div>
-                  <button type="button" onClick={() => { setRename({ id: node.id, name: node.name, was: node.name }); setRenameError('') }} className="hosts-head-btn">Rename</button>
-                </div>
-
-                <ul className="hosts-status" aria-label="Services">
-                  {Object.entries(SERVICE_LABELS).map(([key, label]) => {
-                    const running = node.health?.[key] === 'online'
-                    const tone = !live ? 'gray' : running ? 'green' : 'orange'
+        {tab === 'computers' && (loading
+          ? <div className="bb-board work single"><Card className="bb-list main"><div role="status"><Empty title="Checking">Looking for registered computers.</Empty></div></Card></div>
+          : nodes.length === 0
+            ? <div className="bb-board work single"><Card className="bb-list main"><Empty title="No computers yet">Select Add computer, then enter the code in the Services App on that computer under Setup &gt; This computer.</Empty></Card></div>
+            : <div className="bb-board work">
+              <Card className="bb-list main hosts-library">
+                <div className="bb-list-head"><h3>Computers</h3></div>
+                <div className="hosts-rows">
+                  {[...nodes].sort(byPresence).map((node) => {
+                    const info = describe(node)
+                    const opened = toggled[node.id] ?? info.state.label === 'Online'
+                    const installed = node.models?.installed || []
+                    const lead = info.state.label === 'Online'
                     return (
-                      <li key={key} className={tone}>
-                        <div>
-                          <span className="hosts-term">{label}</span>
-                          <span className={`hosts-state ${tone}`}><i aria-hidden="true" />{!live ? 'Unknown' : running ? 'Running' : 'Stopped'}</span>
+                      <article key={node.id} className={`hosts-row${lead ? ' on' : ''}`}>
+                        <div className="hosts-top">
+                          <span className={`bb-tag ${info.state.label === 'Offline' ? 'plain' : TAGS[info.state.color]}`}>{info.state.label}</span>
+                          {node.machine?.os && <span className="hosts-chip">{node.machine.os}</span>}
+                          <div className="hosts-acts">
+                            <button type="button" className="bb-btn small" onClick={() => { setRename({ id: node.id, name: node.name, was: node.name }); setRenameError('') }}>Rename</button>
+                            <button type="button" className="hosts-more" aria-expanded={opened} aria-controls={`hosts-more-${node.id}`} onClick={() => setToggled((now) => ({ ...now, [node.id]: !opened }))}>Details<ChevronDown size={15} aria-hidden="true" /></button>
+                          </div>
                         </div>
-                      </li>
+                        <div className="hosts-main">
+                          <h4 title={node.name}>{node.name}</h4>
+                          <p className="hosts-say"><strong>{info.say}</strong><span aria-hidden="true"> · </span>{info.rest}</p>
+                        </div>
+                        {info.missing.length > 0 && <p className="bb-note warn" role="status">Missing models: {info.missing.join(', ')}. Please install them in the Services App on this computer.</p>}
+                        {opened && <div className="hosts-open" id={`hosts-more-${node.id}`}>
+                          <dl className="hosts-facts">
+                            <div><dt>Added</dt><dd>{node.created_at ? new Date(node.created_at).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) : 'Not reported'}</dd></div>
+                            <div><dt>App version</dt><dd><Version value={node.app_version} /></dd></div>
+                            <div><dt>Computer ID</dt><dd><small>{displayId(node.node_number)}</small></dd></div>
+                            <div><dt>AI models</dt><dd className="models">{installed.length > 0 ? installed.map((name) => <span className="bb-tag plain" key={name}>{name.replace(/:latest$/, '')}</span>) : 'Not reported'}</dd></div>
+                            <div className="wide"><dt>Services</dt>{info.live
+                              ? <dd><ul className="hosts-dots">{info.services.map(([key, label]) => {
+                                const running = node.health?.[key] === 'online'
+                                return <li key={key}><i className={`hosts-dot ${running ? 'green' : 'orange'}`} aria-hidden="true" />{label}{!running && <b>Stopped</b>}</li>
+                              })}</ul></dd>
+                              : <dd><small>Not reporting</small></dd>}</div>
+                          </dl>
+                          <div className="hosts-access">
+                            <button type="button" onClick={() => setConfirm({ kind: node.status === 'active' ? 'revoke' : 'remove', node })} className="hosts-danger">{node.status === 'active' ? 'Revoke access' : 'Remove'}</button>
+                          </div>
+                        </div>}
+                      </article>
                     )
                   })}
-                </ul>
-
-                <div className="hosts-columns">
-                  <section>
-                    <h4>Activity</h4>
-                    <dl>
-                      <div><dt>Last check-in</dt><dd>{relativeTime(node.last_seen)}</dd></div>
-                      <div><dt>Requests handled</dt><dd>{node.request_count ?? 0}</dd></div>
-                      <div><dt>Added</dt><dd>{node.created_at ? new Date(node.created_at).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) : 'Not reported'}</dd></div>
-                    </dl>
-                  </section>
-                  <section>
-                    <h4>Device</h4>
-                    <dl>
-                      <div><dt>System</dt><dd>{node.machine?.os || 'Not reported'}</dd></div>
-                      <div><dt>App version</dt><dd>{node.app_version || 'Not reported'}</dd></div>
-                      <div><dt>AI models</dt><dd>{installed.length > 0 ? installed.join(', ') : 'Not reported'}</dd></div>
-                    </dl>
-                  </section>
                 </div>
+              </Card>
+              <aside>
+                <button type="button" className="bb-drop hosts-add" onClick={() => setAddOpen(true)}><Plus size={20} aria-hidden="true" /><strong>Add a computer</strong><span>Create a code, then enter it in the Services App under Setup &gt; This computer.</span></button>
+              </aside>
+            </div>)}
 
-                <div className="hosts-access">
-                  <p className="hosts-sub">{node.status === 'active' ? 'Revoking access stops this computer from serving residents. A new code is required to restore it.' : 'Access has been revoked. This computer may be removed from the list.'}</p>
-                  {node.status === 'active'
-                    ? <button type="button" onClick={() => setConfirm({ kind: 'revoke', node })} className="hosts-btn hosts-danger">Revoke access</button>
-                    : <button type="button" onClick={() => setConfirm({ kind: 'remove', node })} className="hosts-btn hosts-danger">Remove</button>}
-                </div>
+        {tab === 'connection' && (() => {
+          const said = verdict(check?.result)
+          const running = check?.running
+          const passed = history.filter((item) => item.tone === 'ok').length
+          const names = Object.fromEntries(STEPS.map(([id, label]) => [id, label]))
+          const found = problems(history)
+          const tagFor = { ok: 'ok', warn: 'warn', bad: 'bad' }
+          const onlineText = (item) => !item.online ? '' : item.online.length === 0 ? 'No computer online' : item.online.length <= 2 ? `Online: ${item.online.join(', ')}` : `${item.online.length} online`
+          const onlineTip = (item) => (item.online?.length > 2 ? item.online.join(', ') : undefined)
+          const newest = (issue) => history.find((item) => issue.failures.includes(item.at))
+          const reported = (issue) => {
+            const seen = new Map()
+            history.filter((item) => issue.failures.includes(item.at)).forEach((item) => (item.stopped || []).forEach((entry) => entry.services.forEach((label) => seen.set(`${entry.name}|${label}`, [entry.name, label]))))
+            const byName = {}
+            seen.forEach(([name, label]) => { (byName[name] ||= []).push(label) })
+            const parts = Object.entries(byName).map(([name, labels]) => `${name} reported ${nameList(labels)} off`)
+            return parts.join('; ')
+          }
+          const last = found[0]
+          const lastText = last ? `Last problem: ${nameList(last.steps.map((id) => names[id])) || 'not fully working'}, ${last.end ? `fixed after ${minutesText(last.minutes)}` : 'still open'}.` : history.length > 1 ? `No problems in the last ${history.length} checks.` : 'No problems so far.'
+          const gatewayMs = check?.result?.gateway?.ms
+          const headline = said?.tone === 'bad' ? said.say : [gatewayMs != null ? `${speed(gatewayMs)}, ${gatewayMs} ms.` : '', lastText].filter(Boolean).join(' ')
+          return <div className="bb-board work">
+            <Card className="bb-list main hosts-library">
+              <div className="bb-list-head"><h3>Connection check</h3><button type="button" className="bb-btn main small" onClick={startCheck} disabled={!address || running}>{running ? 'Testing…' : check?.result ? 'Test again' : 'Run test'}</button></div>
+              <div className="hosts-rows steps">
+                <article className="hosts-row step on">
+                  <span className={`bb-tag ${running ? 'plain' : said ? tagFor[said.tone] : 'plain'}`}>{running ? 'Testing' : said ? (said.tone === 'ok' ? 'All good' : said.tone === 'warn' ? 'Partly working' : 'Needs attention') : 'Not tested'}</span>
+                  <div className="hosts-main">
+                    <h4>{running ? 'Testing the connection' : said ? said.title : 'Can residents reach the chatbot?'}</h4>
+                    <p className="hosts-say">{running ? 'This takes a few seconds. No question is sent to the chatbot.' : said ? headline : 'Select Run test to check each step. No question is sent to the chatbot, and nothing is changed.'}</p>
+                  </div>
+                  {check?.at && !running ? <span className="hosts-chip">Tested {check.at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span> : <span />}
+                </article>
+                {STEPS.map(([id, name, does]) => {
+                  const item = check?.result?.[id]
+                  if (!item || running) {
+                    return <article key={id} className="hosts-row step slim" title={does}><span className="bb-tag plain">{running ? 'Testing' : 'Not tested'}</span><div className="hosts-main"><h4>{name}</h4></div><span className="hosts-speed"><small>{does}</small></span></article>
+                  }
+                  if (item.state === 'bad') {
+                    return <article key={id} className="hosts-row step bad"><span className="bb-tag bad">Failed</span><div className="hosts-main"><h4>{name}</h4><p className="hosts-say">{item.say}</p></div><span /></article>
+                  }
+                  return <article key={id} className="hosts-row step slim">
+                    <span className={`bb-tag ${item.state === 'ok' ? 'ok' : 'plain'}`}>{item.state === 'ok' ? 'Passed' : 'Not checked'}</span>
+                    <div className="hosts-main"><h4>{name}</h4></div>
+                    {item.ms != null ? <span className="hosts-speed">{speed(item.ms)} <small>{item.ms} ms</small></span> : <span className="hosts-speed">Ready</span>}
+                  </article>
+                })}
               </div>
-            </div>
-          )}
-        </div>
-      </section>
-
-      <section role="tabpanel" id="hosts-panel-connection" aria-labelledby="hosts-tab-connection" hidden={tab !== 'connection'}>
-        {gatewayNotice && <p className="hosts-intro" role="status">{gatewayNotice}</p>}
-        <article className="hosts-gateway">
-          <div className="hosts-gateway-label">
-            <h3>Public gateway address</h3>
-            <p className="hosts-gateway-sub">The official public address used by the mobile application and all host computers.</p>
+              <div className="hosts-log">
+                <div className="hosts-log-head">
+                  <h3>Recent checks</h3>
+                  {history.length > 0 && <button type="button" className="bb-btn small" onClick={copyHistory} title="Copies every saved check. They are kept on this browser only.">{historyCopied ? 'Copied' : 'Copy list'}</button>}
+                </div>
+                {history.length === 0
+                  ? <p className="hosts-say">Each test you run is listed here, on this browser only.</p>
+                  : <>
+                    <p className="hosts-say"><strong>{history.length === 1 ? `One check so far, and it ${passed ? 'passed' : 'did not pass'}.` : `${passed} of the last ${history.length} checks passed.`}</strong>{found.some((item) => item.end) && ' Times are between tests.'}</p>
+                    <div className="hosts-loglist" ref={logList}>{timeline(history, found, fit).map((row) => <div key={row.key} className="hosts-logrow">
+                      <span>{new Date(row.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+                      {row.kind === 'pass'
+                        ? <><span className="bb-tag ok">Passed</span><span className="hosts-logwhy">{row.item.gateway != null ? `${speed(row.item.gateway)}, ${row.item.gateway} ms` : ''}<small title={onlineTip(row.item)}>{onlineText(row.item)}</small></span></>
+                        : <><span className={`bb-tag ${row.issue.end ? 'ok' : 'bad'}`}>{row.issue.end ? 'Fixed' : 'Still open'}</span>
+                          <span className="hosts-logwhy">{row.issue.steps.length ? `${nameList(row.issue.steps.map((id) => names[id]))} ${row.issue.steps.length > 1 ? 'were' : 'was'} off` : 'Not fully working'}{row.issue.end ? `, passed again after ${minutesText(row.issue.minutes)}` : ''}{reported(row.issue) && `. ${reported(row.issue)}`}<small title={onlineTip(newest(row.issue) || {})}>{onlineText(newest(row.issue) || {})}</small></span></>}
+                    </div>)}</div>
+                  </>}
+              </div>
+            </Card>
+            <aside>
+              <Card className="bb-list hosts-side">
+                <div className="bb-list-head"><h3>Public address</h3></div>
+                <div className="hosts-rows">
+                  <article className="hosts-row on">
+                    <div className="hosts-top">
+                      {address && <span className="bb-tag ok">In use</span>}
+                      <div className="hosts-acts">
+                        <button type="button" onClick={copyAddress} disabled={!address} className="bb-btn small">{addressCopied ? 'Copied' : 'Copy'}</button>
+                        <button type="button" onClick={() => startEditing()} disabled={!config} className="bb-btn small">{address ? 'Edit' : 'Set'}</button>
+                      </div>
+                    </div>
+                    <div className="hosts-main">
+                      <h4 className="hosts-url">{loading ? 'Checking…' : !config ? 'Could not load' : !address ? 'Not set yet'
+                        : address.startsWith('https://') ? <><span>https://</span>{address.slice(8)}</> : address}</h4>
+                      <p className="hosts-say">Used by the mobile app and every computer.</p>
+                    </div>
+                    {gatewayNotice && <p className="bb-note" role="status">{gatewayNotice}</p>}
+                  </article>
+                  {previous && previous !== address && <article className="hosts-row">
+                    <div className="hosts-top"><span className="bb-tag plain">Previous address</span><div className="hosts-acts"><button type="button" className="bb-btn small" onClick={() => startEditing(previous)}>Use again</button></div></div>
+                    <div className="hosts-main"><h4 className="hosts-url">{previous.replace(/^https:\/\//, '')}</h4><p className="hosts-say">Saved on this browser when the address was last changed here.</p></div>
+                  </article>}
+                </div>
+              </Card>
+            </aside>
           </div>
-          <div className="hosts-gateway-bar">
-            <p className="hosts-gateway-url">
-              {loading ? 'Checking…' : !config ? 'Could not load' : !address ? 'Not set yet'
-                : address.startsWith('https://') ? <><span>https://</span>{address.slice(8)}</> : address}
-            </p>
-            <div className="hosts-gateway-actions">
-              <button type="button" onClick={copyAddress} disabled={!address} className="hosts-gateway-copy">{addressCopied ? 'Copied' : 'Copy'}</button>
-              <button type="button" onClick={startEditing} disabled={!config} className="hosts-gateway-edit">{address ? 'Edit' : 'Set'}</button>
-            </div>
-          </div>
-        </article>
-      </section>
+        })()}
+      </div>
 
-      <Modal open={editing} onClose={stopEditing} words={ENGLISH} closeLabel="Close" title="Edit gateway address" maxWidth="max-w-md">
+      <Modal open={editing} onClose={stopEditing} words={ENGLISH} closeLabel="Close" title="Edit gateway address" maxWidth="max-w-md bb-confirm">
         <form onSubmit={saveGateway}>
           <label htmlFor="gateway-url" className="hosts-label">Public gateway address</label>
-          <input id="gateway-url" autoFocus value={gatewayDraft} onChange={(event) => setGatewayDraft(event.target.value)} placeholder="https://name.ngrok-free.dev" className="hosts-input" aria-invalid={Boolean(addressProblem)} aria-describedby="gateway-help" />
+          <input id="gateway-url" autoFocus value={gatewayDraft} onChange={(event) => { setGatewayDraft(event.target.value); setForce(false); setAddressError('') }} placeholder="https://name.ngrok-free.dev" className="hosts-input" aria-invalid={Boolean(addressProblem)} aria-describedby="gateway-help" />
           <p id="gateway-help" role={addressProblem || addressError ? 'alert' : undefined} className={`hosts-help ${addressProblem || addressError ? 'bad' : ''}`}>{addressProblem || addressError || 'The address must begin with https://'}</p>
-          <p className="hosts-warning">This change applies to all host computers the next time their services start. The mobile application must use the same address.</p>
-          <div className="hosts-footer">
-            <button type="button" onClick={stopEditing} className="hosts-btn">Cancel</button>
-            <button type="submit" disabled={saving || !canSave} className="hosts-btn hosts-btn-primary">{saving ? 'Saving…' : 'Change address'}</button>
+          <p className="hosts-warning">The address is tested first. The mobile app and every host computer use it, so residents cannot reach the chatbot if it is wrong. Host computers apply a change the next time their services start.</p>
+          <div className="ui-foot">
+            <button type="button" onClick={stopEditing} className="ui-btn">Cancel</button>
+            <button type="submit" disabled={saving || !canSave} className="ui-btn main">{saving ? 'Checking…' : force ? 'Save anyway' : 'Change address'}</button>
           </div>
         </form>
       </Modal>
 
-      <Modal open={Boolean(rename)} onClose={stopRename} words={ENGLISH} closeLabel="Close" title="Rename computer" maxWidth="max-w-md">
+      <Modal open={Boolean(rename)} onClose={stopRename} words={ENGLISH} closeLabel="Close" title="Rename computer" maxWidth="max-w-md bb-confirm">
         {rename && (
           <form onSubmit={saveName}>
             <label htmlFor="node-rename" className="hosts-label">Computer name</label>
             <input id="node-rename" autoFocus maxLength={60} value={rename.name} onChange={(event) => setRename({ ...rename, name: event.target.value })} className="hosts-input" />
             <p role={renameError ? 'alert' : undefined} className={`hosts-help ${renameError ? 'bad' : ''}`}>{renameError || 'A maximum of 60 characters is allowed.'}</p>
-            <div className="hosts-footer">
-              <button type="button" onClick={stopRename} className="hosts-btn">Cancel</button>
-              <button type="submit" disabled={renaming || !rename.name.trim() || rename.name.trim() === rename.was} className="hosts-btn hosts-btn-primary">{renaming ? 'Saving…' : 'Save name'}</button>
+            <div className="ui-foot">
+              <button type="button" onClick={stopRename} className="ui-btn">Cancel</button>
+              <button type="submit" disabled={renaming || !rename.name.trim() || rename.name.trim() === rename.was} className="ui-btn main">{renaming ? 'Saving…' : 'Save name'}</button>
             </div>
           </form>
         )}
       </Modal>
 
-      <Modal open={addOpen} onClose={closeAdd} words={ENGLISH} closeLabel="Close" title={issued ? 'Enrollment code' : 'Add a host computer'} maxWidth="max-w-md">
+      <Modal open={addOpen} onClose={closeAdd} words={ENGLISH} closeLabel="Close" title={issued ? 'Enrollment code' : 'Add a host computer'} maxWidth="max-w-md bb-confirm">
         {!issued ? (
           <form onSubmit={createCode}>
             <label htmlFor="node-name" className="hosts-label">Computer name</label>
             <input id="node-name" autoFocus value={newName} maxLength={60} onChange={(event) => setNewName(event.target.value)} placeholder="Barangay Hall PC" className="hosts-input" />
             <p className="hosts-help">Register only computers controlled by the barangay, as they process residents’ conversations and voice recordings.</p>
             {addError && <p role="alert" className="hosts-help bad">{addError}</p>}
-            <div className="hosts-footer">
-              <button type="button" onClick={closeAdd} className="hosts-btn">Cancel</button>
-              <button type="submit" disabled={busy || !newName.trim()} className="hosts-btn hosts-btn-primary">{busy ? 'Creating…' : 'Create code'}</button>
+            <div className="ui-foot">
+              <button type="button" onClick={closeAdd} className="ui-btn">Cancel</button>
+              <button type="submit" disabled={busy || !newName.trim()} className="ui-btn main">{busy ? 'Creating…' : 'Create code'}</button>
             </div>
           </form>
         ) : (
@@ -390,9 +522,9 @@ export default function ComputersPanel() {
             <p className="hosts-help">On <strong>{issued.name}</strong>, open the BosesBantay Services App, proceed to <strong>Setup &gt; This computer</strong>, and enter the following code:</p>
             <p className="hosts-code">{issued.code}</p>
             <p className="hosts-help">This code may be used once and expires {issued.expiresAt ? new Date(issued.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'in 15 minutes'}. It will not be displayed again.</p>
-            <div className="hosts-footer">
-              <button type="button" onClick={copyCode} className="hosts-btn hosts-btn-fixed"><span aria-live="polite">{copied ? 'Copied' : 'Copy code'}</span></button>
-              <button type="button" onClick={closeAdd} className="hosts-btn hosts-btn-primary">Done</button>
+            <div className="ui-foot">
+              <button type="button" onClick={copyCode} className="ui-btn hosts-fixed"><span aria-live="polite">{copied ? 'Copied' : 'Copy code'}</span></button>
+              <button type="button" onClick={closeAdd} className="ui-btn main">Done</button>
             </div>
           </div>
         )}
@@ -404,11 +536,12 @@ export default function ComputersPanel() {
         onConfirm={runConfirmed}
         title={confirm?.kind === 'revoke' ? 'Revoke this computer?' : 'Remove this computer?'}
         message={confirm?.kind === 'revoke'
-          ? `${confirm?.node.name} will no longer receive the Ngrok token and will be removed from service within approximately 20 seconds. A new code is required to enroll it again. If the computer may have been stolen or misused, please also generate a new Ngrok token and replace bb_ngrok_authtoken in Supabase Vault.`
+          ? `Revoking access stops ${confirm?.node.name} from serving residents and ends its use of the Ngrok token. It will be removed from service within approximately 20 seconds, and a new code is required to restore it. If the computer may have been stolen or misused, please also generate a new Ngrok token and replace bb_ngrok_authtoken in Supabase Vault.`
           : `${confirm?.node.name} will be permanently removed from this list.`}
         confirmLabel={confirm?.kind === 'revoke' ? 'Revoke' : 'Remove'}
         cancelLabel="Cancel"
+        maxWidth="max-w-md bb-confirm"
       />
-    </div>
+    </div></div>
   )
 }

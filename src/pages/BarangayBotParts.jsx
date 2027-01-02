@@ -85,7 +85,7 @@ export function Reply({ text }) {
 
 /** Tabs with a dark pill that slides to the selected tab. The pill is a second copy of the labels, clipped to its shape,
     so each letter changes colour exactly where the pill passes. The front edge moves faster than the back, so it stretches a little. */
-export function Tabs({ items, value, onChange }) {
+export function Tabs({ items, value, onChange, label = 'Barangay Bot sections' }) {
   const row = useRef(null)
   const [mark, setMark] = useState(null)
   useLayoutEffect(() => {
@@ -122,7 +122,7 @@ export function Tabs({ items, value, onChange }) {
     onChange(items[next][0]); row.current.querySelectorAll('[role="tab"]')[next].focus()
   }
   const inside = (label, count) => <>{label}{count ? <b>{count}</b> : null}</>
-  return <div className="bb-tabs"><div className="bb-tab-scroll" ref={row}><div className="bb-tab-row" role="tablist" aria-label="Barangay Bot sections" onKeyDown={keys}>
+  return <div className="bb-tabs"><div className="bb-tab-scroll" ref={row}><div className="bb-tab-row" role="tablist" aria-label={label} onKeyDown={keys}>
     {items.map(([key, label, count]) => <button className="bb-tab" type="button" role="tab" id={`bb-tab-${key}`} aria-controls="bb-view" aria-selected={value === key} tabIndex={value === key ? 0 : -1} key={key} onClick={() => onChange(key)}>{inside(label, count)}</button>)}
     {mark && <div className={`bb-tab-pill${mark.back ? ' back' : ''}`} style={{ '--l': `${mark.left}px`, '--r': `${mark.right}px` }} aria-hidden="true">{items.map(([key, label, count]) => <span className="bb-tab" key={key}>{inside(label, count)}</span>)}</div>}
   </div></div></div>
