@@ -135,26 +135,3 @@ export function evidenceLines(result, now = Date.now()) {
   }
   return lines
 }
-
-// A staff test: one real question through the public address, marked by the gateway as a staff test (never counted as a resident's).
-export async function staffTest(address, token, body) {
-  if (!token) return { status: 401, data: { error: 'Your sign-in has expired. Please sign in again.' } }
-  const stop = new AbortController()
-  const timer = setTimeout(() => stop.abort(), 100000)
-  try {
-    const reply = await fetch(`${address}/api/staff-test`, {
-      method: 'POST', signal: stop.signal, cache: 'no-store',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1' },
-      body: JSON.stringify(body),
-    })
-    let data = null
-    try { data = await reply.json() } catch { data = null }
-    // A gateway without the staff test refuses a web page's request
-    const notLive = reply.status === 404 || (reply.status === 403 && /Browser origins are not enabled/.test(data?.error || ''))
-    return { status: reply.status, data, notLive }
-  } catch {
-    return { status: 0, data: null, notLive: true }
-  } finally {
-    clearTimeout(timer)
-  }
-}

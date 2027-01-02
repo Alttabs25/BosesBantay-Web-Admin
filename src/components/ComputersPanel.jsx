@@ -7,7 +7,7 @@ import '@fontsource-variable/geist'
 import { Card, Empty, Tabs } from '../pages/BarangayBotParts'
 import '../pages/BarangayBot.css'
 import './ComputersPanel.css'
-import { STEPS, addressAnswers, firstFailed, minutesText, evidenceLines, nameList, problems, runCheck, speed, staffTest, verdict } from './connectionCheck'
+import { STEPS, addressAnswers, firstFailed, minutesText, evidenceLines, nameList, problems, runCheck, speed, verdict } from './connectionCheck'
 
 // Phase 2: host computers that serve the Barangay-Bot. Each computer joins with
 // a one-time code and reports its health every ~20 seconds (bb_node_heartbeat).
@@ -123,14 +123,12 @@ export default function ComputersPanel() {
   const [check, setCheck] = useState(null) // { running, at, result }
   const [force, setForce] = useState(false)
   const [history, setHistory] = useState(readHistory)
-  const [askOpen, setAskOpen] = useState(false)
   const [openRow, setOpenRow] = useState(null)
   const [view, setView] = useState('checks')
   const [fit, setFit] = useState(200) // rows that fit whole in the table; the rest are one press away
   const [showAll, setShowAll] = useState(false)
   const tableRef = useRef(null)
   const nodesRef = useRef([])
-  const [ask, setAsk] = useState({ text: '', examples: null, busy: false, result: null, error: '', notLive: false })
   const [picked, setPicked] = useState(null) // an address chosen to test instead of the one in use
   const [stepBusy, setStepBusy] = useState(null) // 'address' or 'status' while one step is being checked
   const [historyCopied, setHistoryCopied] = useState(false)
@@ -287,29 +285,6 @@ export default function ComputersPanel() {
       part = { address: full.address, gateway: full.gateway, voice: full.voice, ai: full.ai }
     }
     if (mounted.current) { setCheck((now) => ({ running: false, at: new Date(), snap: now?.snap, result: { ...(now?.result || {}), ...part } })); setStepBusy(null) }
-  }
-
-  // A real question through the public address, run as a staff test. Only when the person presses Ask.
-  const staffCall = async (body) => {
-    const { data } = await supabase.auth.getSession()
-    return staffTest(target, data?.session?.access_token, body)
-  }
-  const openAsk = async () => {
-    if (ask.examples || !target) return
-    const reply = await staffCall({ action: 'examples' })
-    if (!mounted.current) return
-    if (reply.status === 200) setAsk((now) => ({ ...now, examples: reply.data?.questions || [] }))
-    else if (reply.notLive) setAsk((now) => ({ ...now, notLive: true }))
-    else setAsk((now) => ({ ...now, examples: [], error: reply.data?.error || '' }))
-  }
-  const askBot = async (text) => {
-    const question = (text ?? ask.text).trim()
-    if (question.length < 5 || ask.busy || !target) return
-    setAsk((now) => ({ ...now, text: question, busy: true, result: null, error: '' }))
-    const reply = await staffCall({ action: 'ask', question })
-    if (!mounted.current) return
-    if (reply.status === 200 && reply.data?.answer) setAsk((now) => ({ ...now, busy: false, result: reply.data }))
-    else setAsk((now) => ({ ...now, busy: false, notLive: reply.notLive || now.notLive, error: reply.notLive ? '' : reply.data?.error || 'The question could not be sent. Please try again.' }))
   }
 
   const startCheck = async () => {
@@ -472,7 +447,6 @@ export default function ComputersPanel() {
                 <span className={`bb-tag ${running ? 'plain' : said ? tagFor[said.tone] : 'plain'}`}>{tagText}</span>
                 <div className="hosts-headtext"><h3>{title}</h3>{running ? <p>This takes a few seconds.</p> : !said ? <p>Run a test to find out. No question is sent to the chatbot, and nothing is changed.</p> : <p>Tested {check.at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}<span aria-hidden="true"> · </span><span className={snap && (snap.online.length === 0 || snap.stopped?.length) ? 'warn' : undefined}>{computersText(snap)}{snap && snap.online.length > 0 ? (snap.stopped?.length ? `, ${snap.stopped.map((item) => `${item.name}: ${nameList(item.services)} off`).join('; ')}` : failedSteps.length ? `. ${nameList(snap.online)} ${snap.online.length > 1 ? 'report' : 'reports'} every service as running, but ${nameList(failedSteps.map(([, label]) => label))} did not pass the test` : ', all services running') : ''}</span>{testingOther && <><span aria-hidden="true"> · </span>Not added to Recent checks</>}</p>}</div>
                 <div className="hosts-acts">
-                  <button type="button" className="bb-btn small" aria-expanded={askOpen} onClick={() => { setAskOpen((now) => !now); openAsk() }}>Ask a real question</button>
                   <button type="button" className="bb-btn main small" onClick={startCheck} disabled={!target || busyNow}>{running ? 'Testing…' : check?.result ? 'Test again' : 'Run test'}</button>
                 </div>
               </div>
@@ -493,24 +467,6 @@ export default function ComputersPanel() {
               {failedSteps.length > 0 && !running && <div className="hosts-fails" role="alert">{open && !testingOther
                 ? <p><strong>{nameList(failedSteps.map(([, label]) => label))} failed since {whenText(open.start)}.</strong> {open.failures.length === 1 ? 'One check has failed' : `${open.failures.length} checks have failed`} and none has passed since. {failedSteps.map(([id]) => check.result[id].say).join(' ')}</p>
                 : failedSteps.map(([id, name]) => <p key={id}><strong>{name}</strong>{check.result[id].say}</p>)}</div>}
-              {askOpen && <div className="hosts-ask">
-                {ask.notLive
-                  ? <p className="hosts-say">Not available yet. The gateway first needs the update that adds staff tests. Nothing has been sent.</p>
-                  : <>
-                    <p className="hosts-say">Sent through the public address as a staff test. It is not counted in residents' questions.</p>
-                    {ask.examples?.length > 0 && <div className="hosts-chips">{ask.examples.map((item) => <button key={item} type="button" className="bb-btn small" disabled={ask.busy} onClick={() => askBot(item)}>{item}</button>)}</div>}
-                    <form className="hosts-askform" onSubmit={(event) => { event.preventDefault(); askBot() }}>
-                      <input value={ask.text} maxLength={300} placeholder="Choose a question above, or type one a resident would ask" aria-label="Question for the chatbot" onChange={(event) => setAsk((now) => ({ ...now, text: event.target.value }))} />
-                      <button type="submit" className="bb-btn main small" disabled={ask.busy || ask.text.trim().length < 5 || !target}>{ask.busy ? 'Asking…' : 'Ask'}</button>
-                    </form>
-                    {ask.error && <p className="bb-note bad" role="alert">{ask.error}</p>}
-                    {ask.result && <div className="hosts-answer" role="status">
-                      <p className="hosts-answer-q">{ask.result.question}</p>
-                      <p className="hosts-answer-a">{ask.result.answer}</p>
-                      <p className="hosts-say">{ask.result.source ? `Source: ${ask.result.source}. ` : 'No document was named. '}Answered in {(ask.result.ms / 1000).toFixed(1)} seconds. Marked as a staff test.</p>
-                    </div>}
-                  </>}
-              </div>}
               <div className="hosts-address">
                 {previous && previous !== address
                   ? <div className="hosts-seg" role="group" aria-label="Address to check">

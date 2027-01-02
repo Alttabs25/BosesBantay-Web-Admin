@@ -89,7 +89,6 @@
 .hosts-icon:hover:not(:disabled) { background:#fff; } .hosts-icon:disabled { color:var(--past); }
 .hosts-fails { display:grid; gap:2px; margin:-2px 13px 12px; padding:7px 14px; border-radius:var(--r-lg); background:#fdf1ef; color:var(--ink); font-size:13px; line-height:19px; }
 .hosts-fails strong { margin-right:8px; color:var(--bad); font-weight:600; }
-.hosts-ask { display:grid; gap:4px; margin:0 13px 12px; padding:12px 14px; border-radius:var(--r-lg); background:#f3f6fa; box-shadow:inset 0 0 0 1px var(--line); }
 .hosts-address { display:flex; align-items:center; gap:12px; padding:10px 13px 12px; border-top:1px solid var(--line); flex-wrap:wrap; }
 .hosts-address .hosts-url { flex:1 1 200px; min-width:0; }
 .hosts-address .bb-note { flex-basis:100%; margin:0; }
@@ -117,14 +116,6 @@ button.hosts-tr:hover { background:#f3f6fa; }
 .hosts-proofbox { display:grid; gap:2px; } .hosts-proofbox span { display:block; }
 .bb-page.hosts .hosts-foot { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:9px 13px 13px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; line-height:16px; }
 .hosts-foot button { flex:none; color:var(--blue); font-size:12px; font-weight:500; }
-.hosts-chips { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 8px; }
-.hosts-chips .bb-btn { height:auto; min-height:30px; padding:5px 12px; white-space:normal; text-align:left; font-size:12px; }
-.hosts-askform { display:flex; gap:8px; margin:4px 0 8px; }
-.hosts-askform input { flex:1; min-width:0; height:36px; padding:0 14px; border:0; border-radius:999px; background:#fff; box-shadow:inset 0 0 0 1px var(--line); color:var(--ink); font:inherit; font-size:13px; outline:none; }
-.hosts-askform input:focus-visible { box-shadow:inset 0 0 0 2px #1f66d6; }
-.hosts-answer { display:grid; gap:4px; padding:10px 14px; border-radius:var(--r-lg); background:#fff; box-shadow:inset 0 0 0 1px var(--line); }
-.hosts-answer p { margin:0; } .hosts-answer-q { color:var(--muted); font-size:12px; }
-.hosts-answer-a { color:var(--ink); font-size:14px; line-height:20px; white-space:pre-wrap; }
 @container (max-width:959px) {
   .hosts-cells { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .hosts-tr { grid-template-columns:110px 104px minmax(0,1fr) 16px; } .hosts-tr .c-speed, .hosts-tr .c-comp { display:none; }
