@@ -69,7 +69,9 @@ export function verdict(result) {
   const bad = Object.entries(result).filter(([, item]) => item.state === 'bad').map(([id]) => id)
   if (bad.length === 0) return { tone: 'ok', title: 'Residents can reach the chatbot', say: 'Every step passed.' }
   if (bad.length === 1 && bad[0] === 'voice') return { tone: 'warn', title: 'Chat works, but voice does not', say: 'Residents can type to the chatbot. Voice messages will fail until voice is running.' }
-  return { tone: 'bad', title: 'Residents may not reach the chatbot', say: 'The step marked Failed below needs attention first.' }
+  if (bad.includes('address')) return { tone: 'bad', title: 'Residents cannot reach the chatbot', say: 'Nothing answers at the public address.' }
+  if (bad.includes('gateway')) return { tone: 'bad', title: 'The chatbot is not answering', say: 'The address answers, but the chatbot does not.' }
+  return { tone: 'bad', title: 'The chatbot cannot answer questions right now', say: 'The chatbot is reachable, but the AI is not running.' }
 }
 
 // Plain words for a response time. Fast: up to 0.3 seconds. Normal: up to 1 second. Slow: more than 1 second.

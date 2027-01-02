@@ -126,6 +126,9 @@ export default function ComputersPanel() {
   const [askOpen, setAskOpen] = useState(false)
   const [openRow, setOpenRow] = useState(null)
   const [view, setView] = useState('checks')
+  const [fit, setFit] = useState(200) // rows that fit whole in the table; the rest are one press away
+  const [showAll, setShowAll] = useState(false)
+  const tableRef = useRef(null)
   const nodesRef = useRef([])
   const [ask, setAsk] = useState({ text: '', examples: null, busy: false, result: null, error: '', notLive: false })
   const [picked, setPicked] = useState(null) // an address chosen to test instead of the one in use
@@ -133,6 +136,18 @@ export default function ComputersPanel() {
   const [historyCopied, setHistoryCopied] = useState(false)
   const [previous, setPrevious] = useState(() => { try { return localStorage.getItem(PREVIOUS_KEY) || '' } catch { return '' } })
   const mounted = useRef(true)
+
+  // Show only whole rows. The table measures its own height and rows are a fixed height.
+  const measured = Boolean(tableRef.current)
+  useEffect(() => {
+    const box = tableRef.current
+    if (!box || typeof ResizeObserver === 'undefined') return undefined
+    const measure = () => setFit(Math.max(3, Math.floor((box.clientHeight - 32) / 44)))
+    const watcher = new ResizeObserver(measure)
+    watcher.observe(box)
+    measure()
+    return () => watcher.disconnect()
+  }, [tab, view, history.length, measured])
 
   useEffect(() => { nodesRef.current = nodes }, [nodes])
 
@@ -433,7 +448,7 @@ export default function ComputersPanel() {
           const snap = check?.snap
           const tagFor = { ok: 'ok', warn: 'warn', bad: 'bad' }
           const title = running ? 'Testing the connection'
-            : said ? (testingOther ? said.title.replace('Residents can reach the chatbot', 'The previous address works').replace('Residents may not reach the chatbot', 'The previous address is not working') : said.title)
+            : said ? (testingOther ? (said.tone === 'bad' ? 'The previous address is not working' : 'The previous address works') : said.title)
               : testingOther ? 'Does the previous address still work?' : 'Can residents reach the chatbot?'
           const tagText = running ? 'Testing' : said ? (said.tone === 'ok' ? 'All good' : said.tone === 'warn' ? 'Partly working' : 'Needs attention') : 'Not tested'
           const lastText = last ? `${nameList(last.steps.map((id) => names[id])) || 'Not fully working'}, ${last.end ? `fixed after ${minutesText(last.minutes)}` : 'still open'}` : history.length > 1 ? `None in ${history.length} checks` : 'None so far'
@@ -450,12 +465,12 @@ export default function ComputersPanel() {
             history.filter((item) => issue.failures.includes(item.at)).forEach((item) => (item.stopped || []).forEach((entry) => { seen[entry.name] = [...new Set([...(seen[entry.name] || []), ...entry.services])] }))
             return Object.entries(seen).map(([name, labels]) => `${name}: ${nameList(labels)} off`).join('; ')
           }
-          const shownHistory = history.slice(0, 200)
+          const shownHistory = showAll ? history : history.slice(0, fit)
           return <div className="hosts-conn">
             <Card className="bb-list hosts-status">
               <div className="bb-list-head hosts-statushead">
                 <span className={`bb-tag ${running ? 'plain' : said ? tagFor[said.tone] : 'plain'}`}>{tagText}</span>
-                <div className="hosts-headtext"><h3>{title}</h3>{running ? <p>This takes a few seconds.</p> : !said ? <p>Run a test to find out. No question is sent to the chatbot, and nothing is changed.</p> : <p>Tested {check.at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}<span aria-hidden="true"> · </span><span className={snap && (snap.online.length === 0 || snap.stopped?.length) ? 'warn' : undefined}>{computersText(snap)}{snap && snap.online.length > 0 ? `, ${snap.stopped?.length ? snap.stopped.map((item) => `${item.name}: ${nameList(item.services)} off`).join('; ') : 'all services running'}` : ''}</span>{testingOther && <><span aria-hidden="true"> · </span>Not added to Recent checks</>}</p>}</div>
+                <div className="hosts-headtext"><h3>{title}</h3>{running ? <p>This takes a few seconds.</p> : !said ? <p>Run a test to find out. No question is sent to the chatbot, and nothing is changed.</p> : <p>Tested {check.at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}<span aria-hidden="true"> · </span><span className={snap && (snap.online.length === 0 || snap.stopped?.length) ? 'warn' : undefined}>{computersText(snap)}{snap && snap.online.length > 0 ? (snap.stopped?.length ? `, ${snap.stopped.map((item) => `${item.name}: ${nameList(item.services)} off`).join('; ')}` : failedSteps.length ? `. ${nameList(snap.online)} ${snap.online.length > 1 ? 'report' : 'reports'} every service as running, but ${nameList(failedSteps.map(([, label]) => label))} did not pass the test` : ', all services running') : ''}</span>{testingOther && <><span aria-hidden="true"> · </span>Not added to Recent checks</>}</p>}</div>
                 <div className="hosts-acts">
                   <button type="button" className="bb-btn small" aria-expanded={askOpen} onClick={() => { setAskOpen((now) => !now); openAsk() }}>Ask a real question</button>
                   <button type="button" className="bb-btn main small" onClick={startCheck} disabled={!target || busyNow}>{running ? 'Testing…' : check?.result ? 'Test again' : 'Run test'}</button>
@@ -475,7 +490,9 @@ export default function ComputersPanel() {
                   </div>
                 })}
               </div>
-              {failedSteps.length > 0 && !running && <div className="hosts-fails" role="alert">{failedSteps.map(([id, name]) => <p key={id}><strong>{name}</strong>{check.result[id].say}</p>)}</div>}
+              {failedSteps.length > 0 && !running && <div className="hosts-fails" role="alert">{open && !testingOther
+                ? <p><strong>{nameList(failedSteps.map(([, label]) => label))} failed since {whenText(open.start)}.</strong> {open.failures.length === 1 ? 'One check has failed' : `${open.failures.length} checks have failed`} and none has passed since. {failedSteps.map(([id]) => check.result[id].say).join(' ')}</p>
+                : failedSteps.map(([id, name]) => <p key={id}><strong>{name}</strong>{check.result[id].say}</p>)}</div>}
               {askOpen && <div className="hosts-ask">
                 {ask.notLive
                   ? <p className="hosts-say">Not available yet. The gateway first needs the update that adds staff tests. Nothing has been sent.</p>
@@ -510,10 +527,6 @@ export default function ComputersPanel() {
               </div>
             </Card>
 
-            {open && <div className="hosts-problem" role="status">
-              <span className="bb-tag bad">Open problem</span>
-              <p><strong>{nameList(open.steps.map((id) => names[id])) || 'The chatbot'} {open.steps.length > 1 ? 'have' : 'has'} failed since {whenText(open.start)}.</strong> {open.failures.length === 1 ? 'One check has failed' : `${open.failures.length} checks have failed`} and none has passed since.{reportedBy(open) && ` ${reportedBy(open)}.`}</p>
-            </div>}
 
             <Card className="bb-list hosts-history">
               <div className="bb-list-head">
@@ -541,7 +554,7 @@ export default function ComputersPanel() {
                         <span>{issue.end ? `${minutesText(issue.minutes)} between tests` : 'Not yet'}</span>
                       </div>)}
                     </div>)
-                  : <div className="hosts-table" role="table" aria-label="Recent checks">
+                  : <div className="hosts-table" role="table" aria-label="Recent checks" ref={tableRef}>
                     <div className="hosts-tr head" role="row"><span role="columnheader">Time</span><span role="columnheader">Result</span><span role="columnheader">What happened</span><span role="columnheader">Chatbot speed</span><span role="columnheader">Computers online</span><span /></div>
                     {shownHistory.map((item) => {
                       const [tone, label] = resultTag(item)
@@ -553,7 +566,7 @@ export default function ComputersPanel() {
                           <span className={`bb-tag ${tone}`}>{label}</span>
                           <span className="what">{happened(item)}</span>
                           <span className="c-speed">{item.gateway != null ? `${speed(item.gateway)}, ${item.gateway} ms` : '—'}</span>
-                          <span className={`c-comp${snapshot && snapshot.online.length === 0 ? ' warn' : ''}`}>{snapshot ? (snapshot.online.length === 0 ? 'None online' : snapshot.online.length <= 2 ? snapshot.online.join(', ') : `${snapshot.online.length} online`) : 'Not recorded'}{snapshot?.stopped?.length > 0 && <small>{snapshot.stopped.length} needs attention</small>}</span>
+                          <span className={`c-comp${snapshot && snapshot.online.length === 0 ? ' warn' : ''}`}>{snapshot ? (snapshot.online.length === 0 ? 'None online' : snapshot.online.length <= 2 ? snapshot.online.join(', ') : `${snapshot.online.length} online`) : 'Not recorded'}{snapshot?.stopped?.length > 0 && <small title="A computer reported a service off">Needs attention</small>}</span>
                           <ChevronDown size={15} aria-hidden="true" />
                         </button>
                         {opened && <div className="hosts-detail">
@@ -566,7 +579,7 @@ export default function ComputersPanel() {
                       </div>
                     })}
                   </div>}
-              {history.length > 0 && <p className="hosts-foot">{history.filter((item) => item.tone === 'ok').length} of {history.length} saved checks passed. Saved on this browser only. Times between tests are not exact downtime.</p>}
+              {history.length > 0 && <p className="hosts-foot"><span>{history.filter((item) => item.tone === 'ok').length} of {history.length} saved checks passed. Saved on this browser only. Times between tests are not exact downtime.</span>{view === 'checks' && history.length > fit && <button type="button" onClick={() => setShowAll((now) => !now)}>{showAll ? 'Show fewer' : `Show all ${history.length}`}</button>}</p>}
             </Card>
           </div>
         })()}
