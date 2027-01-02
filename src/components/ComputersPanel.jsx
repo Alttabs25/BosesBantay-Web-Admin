@@ -7,7 +7,7 @@ import '@fontsource-variable/geist'
 import { Card, Empty, Tabs } from '../pages/BarangayBotParts'
 import '../pages/BarangayBot.css'
 import './ComputersPanel.css'
-import { STEPS, addressAnswers, firstFailed, minutesText, nameList, problems, runCheck, speed, timeline, verdict } from './connectionCheck'
+import { STEPS, addressAnswers, firstFailed, minutesText, evidenceLines, nameList, problems, runCheck, speed, staffTest, verdict } from './connectionCheck'
 
 // Phase 2: host computers that serve the Barangay-Bot. Each computer joins with
 // a one-time code and reports its health every ~20 seconds (bb_node_heartbeat).
@@ -123,28 +123,16 @@ export default function ComputersPanel() {
   const [check, setCheck] = useState(null) // { running, at, result }
   const [force, setForce] = useState(false)
   const [history, setHistory] = useState(readHistory)
-  const [fit, setFit] = useState(4)
-  const logList = useRef(null)
+  const [askOpen, setAskOpen] = useState(false)
+  const [openRow, setOpenRow] = useState(null)
+  const [view, setView] = useState('checks')
   const nodesRef = useRef([])
+  const [ask, setAsk] = useState({ text: '', examples: null, busy: false, result: null, error: '', notLive: false })
   const [picked, setPicked] = useState(null) // an address chosen to test instead of the one in use
   const [stepBusy, setStepBusy] = useState(null) // 'address' or 'status' while one step is being checked
   const [historyCopied, setHistoryCopied] = useState(false)
   const [previous, setPrevious] = useState(() => { try { return localStorage.getItem(PREVIOUS_KEY) || '' } catch { return '' } })
   const mounted = useRef(true)
-
-  // Show as many recent checks as the free height holds, up to eight
-  useEffect(() => {
-    const box = logList.current
-    if (!box || typeof ResizeObserver === 'undefined') return undefined
-    const measure = () => {
-      const row = box.firstElementChild?.offsetHeight || 33
-      setFit(Math.max(2, Math.min(8, Math.floor(box.clientHeight / row))))
-    }
-    const watcher = new ResizeObserver(measure)
-    watcher.observe(box)
-    measure()
-    return () => watcher.disconnect()
-  }, [tab, history.length])
 
   useEffect(() => { nodesRef.current = nodes }, [nodes])
 
@@ -283,7 +271,30 @@ export default function ComputersPanel() {
       const full = await runCheck(target, data?.session?.access_token)
       part = { address: full.address, gateway: full.gateway, voice: full.voice, ai: full.ai }
     }
-    if (mounted.current) { setCheck((now) => ({ running: false, at: new Date(), result: { ...(now?.result || {}), ...part } })); setStepBusy(null) }
+    if (mounted.current) { setCheck((now) => ({ running: false, at: new Date(), snap: now?.snap, result: { ...(now?.result || {}), ...part } })); setStepBusy(null) }
+  }
+
+  // A real question through the public address, run as a staff test. Only when the person presses Ask.
+  const staffCall = async (body) => {
+    const { data } = await supabase.auth.getSession()
+    return staffTest(target, data?.session?.access_token, body)
+  }
+  const openAsk = async () => {
+    if (ask.examples || !target) return
+    const reply = await staffCall({ action: 'examples' })
+    if (!mounted.current) return
+    if (reply.status === 200) setAsk((now) => ({ ...now, examples: reply.data?.questions || [] }))
+    else if (reply.notLive) setAsk((now) => ({ ...now, notLive: true }))
+    else setAsk((now) => ({ ...now, examples: [], error: reply.data?.error || '' }))
+  }
+  const askBot = async (text) => {
+    const question = (text ?? ask.text).trim()
+    if (question.length < 5 || ask.busy || !target) return
+    setAsk((now) => ({ ...now, text: question, busy: true, result: null, error: '' }))
+    const reply = await staffCall({ action: 'ask', question })
+    if (!mounted.current) return
+    if (reply.status === 200 && reply.data?.answer) setAsk((now) => ({ ...now, busy: false, result: reply.data }))
+    else setAsk((now) => ({ ...now, busy: false, notLive: reply.notLive || now.notLive, error: reply.notLive ? '' : reply.data?.error || 'The question could not be sent. Please try again.' }))
   }
 
   const startCheck = async () => {
@@ -291,16 +302,18 @@ export default function ComputersPanel() {
     setCheck({ running: true, at: null, result: null })
     const { data } = await supabase.auth.getSession()
     const result = await runCheck(target, data?.session?.access_token)
-    if (testingOther) { if (mounted.current) setCheck({ running: false, at: new Date(), result }); return } // a test of another address is not added to Recent checks
-    const said = verdict(result)
-    // Which computers were online at this moment, and any service a computer itself reports as off
+    // Which computers were online at this moment, and any service a computer itself reports as off. This does not say which computer answered.
     const live = nodesRef.current.filter((item) => item.status === 'active' && ['Online', 'Needs attention'].includes(nodeState(item).label))
     const online = live.map((item) => item.name)
     const stopped = live.map((item) => ({ name: item.name, services: Object.entries(SERVICE_LABELS).filter(([key]) => item.health?.[key] && item.health[key] !== 'online').map(([, label]) => label) })).filter((item) => item.services.length)
-    const entry = { at: Date.now(), tone: said.tone, failed: firstFailed(result), address: result.address?.ms ?? null, gateway: result.gateway?.ms ?? null, online, stopped }
+    const total = nodesRef.current.filter((item) => item.status === 'active').length
+    const snap = { online, stopped, total }
+    if (testingOther) { if (mounted.current) setCheck({ running: false, at: new Date(), result, snap }); return } // a test of another address is not added to Recent checks
+    const said = verdict(result)
+    const entry = { at: Date.now(), tone: said.tone, failed: firstFailed(result), address: result.address?.ms ?? null, gateway: result.gateway?.ms ?? null, online, stopped, total, proof: evidenceLines(result) }
     const next = [entry, ...readHistory()].slice(0, 200)
     try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)) } catch { /* private browsing */ }
-    if (mounted.current) { setHistory(next); setCheck({ running: false, at: new Date(), result }) }
+    if (mounted.current) { setHistory(next); setCheck({ running: false, at: new Date(), result, snap }) }
   }
 
   const copyHistory = async () => {
@@ -310,10 +323,10 @@ export default function ComputersPanel() {
     const rows = history.map((item) => {
       const issue = found.find((entry) => entry.members.includes(item.at))
       return [when(item.at), item.tone === 'ok' ? 'Passed' : item.tone === 'warn' ? 'Partly working' : 'Failed', item.failed ? name[item.failed] : '', item.address ?? '', item.gateway ?? '',
-        issue ? `Problem ${issue.n}` : '', issue ? when(issue.start) : '', issue?.end ? when(issue.end) : issue ? 'Still open' : '', issue?.end ? issue.minutes : '', item.online ? `"${item.online.join('; ')}"` : '', `"${(item.stopped || []).map((entry) => `${entry.name}: ${entry.services.join(' and ')}`).join('; ')}"`].join(',')
+        issue ? `Problem ${issue.n}` : '', issue ? when(issue.start) : '', issue?.end ? when(issue.end) : issue ? 'Still open' : '', issue?.end ? issue.minutes : '', item.online ? `"${item.online.join('; ')}"` : '', `"${(item.stopped || []).map((entry) => `${entry.name}: ${entry.services.join(' and ')}`).join('; ')}"`, `"${(item.proof || []).join(' ')}"`].join(',')
     })
     try {
-      await navigator.clipboard.writeText(['Time,Result,Failed step,Address ms,Chatbot ms,Problem,First failed,Passed again,Minutes between tests,Computers online,Service a computer reported off', ...rows].join('\n'))
+      await navigator.clipboard.writeText(['Time,Result,Failed step,Address ms,Chatbot ms,Problem,First failed,Passed again,Minutes between tests,Computers online,Service a computer reported off,Evidence', ...rows].join('\n'))
       setHistoryCopied(true); setTimeout(() => setHistoryCopied(false), 2000)
     } catch { /* clipboard blocked */ }
   }
@@ -411,100 +424,150 @@ export default function ComputersPanel() {
           const complete = check?.result && STEPS.every(([id]) => check.result[id])
           const said = complete ? verdict(check.result) : null
           const running = check?.running
-          const passed = history.filter((item) => item.tone === 'ok').length
+          const busyNow = running || Boolean(stepBusy)
           const names = Object.fromEntries(STEPS.map(([id, label]) => [id, label]))
           const found = problems(history)
-          const tagFor = { ok: 'ok', warn: 'warn', bad: 'bad' }
-          const onlineText = (item) => !item.online ? '' : item.online.length === 0 ? 'No computer online' : item.online.length <= 2 ? `Online: ${item.online.join(', ')}` : `${item.online.length} online`
-          const onlineTip = (item) => (item.online?.length > 2 ? item.online.join(', ') : undefined)
-          const newest = (issue) => history.find((item) => issue.failures.includes(item.at))
-          const reported = (issue) => {
-            const seen = new Map()
-            history.filter((item) => issue.failures.includes(item.at)).forEach((item) => (item.stopped || []).forEach((entry) => entry.services.forEach((label) => seen.set(`${entry.name}|${label}`, [entry.name, label]))))
-            const byName = {}
-            seen.forEach(([name, label]) => { (byName[name] ||= []).push(label) })
-            const parts = Object.entries(byName).map(([name, labels]) => `${name} reported ${nameList(labels)} off`)
-            return parts.join('; ')
-          }
+          const open = found.find((issue) => !issue.end)
           const last = found[0]
-          const lastText = last ? `Last problem: ${nameList(last.steps.map((id) => names[id])) || 'not fully working'}, ${last.end ? `fixed after ${minutesText(last.minutes)}` : 'still open'}.` : history.length > 1 ? `No problems in the last ${history.length} checks.` : 'No problems so far.'
-          const gatewayMs = check?.result?.gateway?.ms
-          const headline = said?.tone === 'bad' ? said.say : [gatewayMs != null ? `${speed(gatewayMs)}, ${gatewayMs} ms.` : '', lastText].filter(Boolean).join(' ')
-          return <div className="bb-board work">
-            <Card className="bb-list main hosts-library">
-              <div className="bb-list-head"><h3>Connection check</h3><button type="button" className="bb-btn main small" onClick={startCheck} disabled={!target || running || Boolean(stepBusy)}>{running ? 'Testing…' : check?.result ? 'Test again' : 'Run test'}</button></div>
-              <div className="hosts-rows steps">
-                <article className="hosts-row step on">
-                  <span className={`bb-tag ${running ? 'plain' : said ? tagFor[said.tone] : 'plain'}`}>{running ? 'Testing' : said ? (said.tone === 'ok' ? 'All good' : said.tone === 'warn' ? 'Partly working' : 'Needs attention') : 'Not tested'}</span>
-                  <div className="hosts-main">
-                    <h4>{running ? 'Testing the connection' : said ? (testingOther ? said.title.replace('Residents can reach the chatbot', 'The previous address works').replace('Residents may not reach the chatbot', 'The previous address is not working') : said.title) : testingOther ? 'Does the previous address still work?' : 'Can residents reach the chatbot?'}</h4>
-                    <p className="hosts-say">{running ? 'This takes a few seconds. No question is sent to the chatbot.' : said ? (testingOther ? `${headline.split(' Last problem')[0].split(' No problems')[0]} Not added to Recent checks.`.trim() : headline) : 'Select Run test, or Check on a single step. No question is sent to the chatbot, and nothing is changed.'}</p>
-                  </div>
-                  {check?.at && !running ? <span className="hosts-chip">Tested {check.at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span> : <span />}
-                </article>
+          const failedSteps = STEPS.filter(([id]) => check?.result?.[id]?.state === 'bad')
+          const snap = check?.snap
+          const tagFor = { ok: 'ok', warn: 'warn', bad: 'bad' }
+          const title = running ? 'Testing the connection'
+            : said ? (testingOther ? said.title.replace('Residents can reach the chatbot', 'The previous address works').replace('Residents may not reach the chatbot', 'The previous address is not working') : said.title)
+              : testingOther ? 'Does the previous address still work?' : 'Can residents reach the chatbot?'
+          const tagText = running ? 'Testing' : said ? (said.tone === 'ok' ? 'All good' : said.tone === 'warn' ? 'Partly working' : 'Needs attention') : 'Not tested'
+          const lastText = last ? `${nameList(last.steps.map((id) => names[id])) || 'Not fully working'}, ${last.end ? `fixed after ${minutesText(last.minutes)}` : 'still open'}` : history.length > 1 ? `None in ${history.length} checks` : 'None so far'
+          const whenText = (value) => new Date(value).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+          const computersText = (snapshot) => !snapshot ? 'Not recorded' : snapshot.online.length === 0 ? 'None online' : snapshot.total ? `${snapshot.online.length} of ${snapshot.total} online` : `${snapshot.online.length} online`
+          const happened = (item) => {
+            const issue = found.find((entry) => entry.end === item.at)
+            if (item.tone === 'ok') return issue ? `Passed again. The problem from ${whenText(issue.start)} is fixed, ${minutesText(issue.minutes)} between tests.` : 'Every step passed.'
+            return `${item.failed ? names[item.failed] : 'The chatbot'} ${item.tone === 'warn' ? 'did not work' : 'failed'}.${(item.stopped || []).length ? ` ${item.stopped.map((entry) => `${entry.name} reported ${nameList(entry.services)} off.`).join(' ')}` : ''}`
+          }
+          const resultTag = (item) => item.tone === 'ok' ? ['ok', 'Passed'] : item.tone === 'warn' ? ['warn', 'Partly working'] : ['bad', 'Failed']
+          const reportedBy = (issue) => {
+            const seen = {}
+            history.filter((item) => issue.failures.includes(item.at)).forEach((item) => (item.stopped || []).forEach((entry) => { seen[entry.name] = [...new Set([...(seen[entry.name] || []), ...entry.services])] }))
+            return Object.entries(seen).map(([name, labels]) => `${name}: ${nameList(labels)} off`).join('; ')
+          }
+          const shownHistory = history.slice(0, 200)
+          return <div className="hosts-conn">
+            <Card className="bb-list hosts-status">
+              <div className="bb-list-head hosts-statushead">
+                <span className={`bb-tag ${running ? 'plain' : said ? tagFor[said.tone] : 'plain'}`}>{tagText}</span>
+                <div className="hosts-headtext"><h3>{title}</h3>{running ? <p>This takes a few seconds.</p> : !said ? <p>Run a test to find out. No question is sent to the chatbot, and nothing is changed.</p> : <p>Tested {check.at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}<span aria-hidden="true"> · </span><span className={snap && (snap.online.length === 0 || snap.stopped?.length) ? 'warn' : undefined}>{computersText(snap)}{snap && snap.online.length > 0 ? `, ${snap.stopped?.length ? snap.stopped.map((item) => `${item.name}: ${nameList(item.services)} off`).join('; ') : 'all services running'}` : ''}</span>{testingOther && <><span aria-hidden="true"> · </span>Not added to Recent checks</>}</p>}</div>
+                <div className="hosts-acts">
+                  <button type="button" className="bb-btn small" aria-expanded={askOpen} onClick={() => { setAskOpen((now) => !now); openAsk() }}>Ask a real question</button>
+                  <button type="button" className="bb-btn main small" onClick={startCheck} disabled={!target || busyNow}>{running ? 'Testing…' : check?.result ? 'Test again' : 'Run test'}</button>
+                </div>
+              </div>
+              <div className="hosts-cells">
                 {STEPS.map(([id, name, does]) => {
                   const item = check?.result?.[id]
                   const group = id === 'address' ? 'address' : 'status'
                   const testing = running || stepBusy === group
-                  const action = <button type="button" className="bb-btn small" onClick={() => checkStep(group)} disabled={!target || running || Boolean(stepBusy)}>{item ? 'Check again' : 'Check'}</button>
-                  if (!item || testing) {
-                    return <article key={id} className="hosts-row step slim" title={does}><span className="bb-tag plain">{testing ? 'Testing' : 'Not tested'}</span><div className="hosts-main"><h4>{name}</h4></div><span className="hosts-stepact"><small>{does}</small>{action}</span></article>
-                  }
-                  if (item.state === 'bad') {
-                    return <article key={id} className="hosts-row step bad"><span className="bb-tag bad">Failed</span><div className="hosts-main"><h4>{name}</h4><p className="hosts-say">{item.say}</p></div><span className="hosts-stepact">{action}</span></article>
-                  }
-                  return <article key={id} className="hosts-row step slim">
-                    <span className={`bb-tag ${item.state === 'ok' ? 'ok' : 'plain'}`}>{item.state === 'ok' ? 'Passed' : 'Not checked'}</span>
-                    <div className="hosts-main"><h4>{name}</h4></div>
-                    <span className="hosts-stepact">{item.ms != null ? <span className="hosts-speed">{speed(item.ms)} <small>{item.ms} ms</small></span> : item.state === 'ok' ? <span className="hosts-speed">Ready</span> : null}{action}</span>
-                  </article>
+                  const state = testing ? 'testing' : item ? item.state : 'idle'
+                  const text = testing ? 'Testing…' : state === 'ok' ? (item.ms != null ? `${speed(item.ms)}, ${item.ms} ms` : 'Running') : state === 'bad' ? 'Failed' : state === 'skipped' ? 'Not checked' : 'Not tested'
+                  return <div key={id} className={`hosts-cell ${state}`} title={does}>
+                    <i className={`hosts-dot ${state === 'ok' ? 'green' : state === 'bad' ? 'red' : 'gray'}`} aria-hidden="true" />
+                    <div><h4>{name}</h4><p>{text}</p></div>
+                    <button type="button" className="hosts-icon" onClick={() => checkStep(group)} disabled={!target || busyNow} aria-label={`${item ? 'Check again' : 'Check'}: ${name}`} title={`${item ? 'Check again' : 'Check'}: ${name}`}><RotateCw size={14} className={testing ? 'spin' : undefined} aria-hidden="true" /></button>
+                  </div>
                 })}
               </div>
-              <div className="hosts-log">
-                <div className="hosts-log-head">
-                  <h3>Recent checks</h3>
-                  {history.length > 0 && <button type="button" className="bb-btn small" onClick={copyHistory} title="Copies every saved check. They are kept on this browser only.">{historyCopied ? 'Copied' : 'Copy list'}</button>}
-                </div>
-                {history.length === 0
-                  ? <p className="hosts-say">Each test you run is listed here, on this browser only.</p>
+              {failedSteps.length > 0 && !running && <div className="hosts-fails" role="alert">{failedSteps.map(([id, name]) => <p key={id}><strong>{name}</strong>{check.result[id].say}</p>)}</div>}
+              {askOpen && <div className="hosts-ask">
+                {ask.notLive
+                  ? <p className="hosts-say">Not available yet. The gateway first needs the update that adds staff tests. Nothing has been sent.</p>
                   : <>
-                    <p className="hosts-say"><strong>{history.length === 1 ? `One check so far, and it ${passed ? 'passed' : 'did not pass'}.` : `${passed} of the last ${history.length} checks passed.`}</strong>{found.some((item) => item.end) && ' Times are between tests.'}</p>
-                    <div className="hosts-loglist" ref={logList}>{timeline(history, found, fit).map((row) => <div key={row.key} className="hosts-logrow">
-                      <span>{new Date(row.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
-                      {row.kind === 'pass'
-                        ? <><span className="bb-tag ok">Passed</span><span className="hosts-logwhy">{row.item.gateway != null ? `${speed(row.item.gateway)}, ${row.item.gateway} ms` : ''}<small title={onlineTip(row.item)}>{onlineText(row.item)}</small></span></>
-                        : <><span className={`bb-tag ${row.issue.end ? 'ok' : 'bad'}`}>{row.issue.end ? 'Fixed' : 'Still open'}</span>
-                          <span className="hosts-logwhy">{row.issue.steps.length ? `${nameList(row.issue.steps.map((id) => names[id]))} ${row.issue.steps.length > 1 ? 'were' : 'was'} off` : 'Not fully working'}{row.issue.end ? `, passed again after ${minutesText(row.issue.minutes)}` : ''}{reported(row.issue) && `. ${reported(row.issue)}`}<small title={onlineTip(newest(row.issue) || {})}>{onlineText(newest(row.issue) || {})}</small></span></>}
-                    </div>)}</div>
+                    <p className="hosts-say">Sent through the public address as a staff test. It is not counted in residents' questions.</p>
+                    {ask.examples?.length > 0 && <div className="hosts-chips">{ask.examples.map((item) => <button key={item} type="button" className="bb-btn small" disabled={ask.busy} onClick={() => askBot(item)}>{item}</button>)}</div>}
+                    <form className="hosts-askform" onSubmit={(event) => { event.preventDefault(); askBot() }}>
+                      <input value={ask.text} maxLength={300} placeholder="Choose a question above, or type one a resident would ask" aria-label="Question for the chatbot" onChange={(event) => setAsk((now) => ({ ...now, text: event.target.value }))} />
+                      <button type="submit" className="bb-btn main small" disabled={ask.busy || ask.text.trim().length < 5 || !target}>{ask.busy ? 'Asking…' : 'Ask'}</button>
+                    </form>
+                    {ask.error && <p className="bb-note bad" role="alert">{ask.error}</p>}
+                    {ask.result && <div className="hosts-answer" role="status">
+                      <p className="hosts-answer-q">{ask.result.question}</p>
+                      <p className="hosts-answer-a">{ask.result.answer}</p>
+                      <p className="hosts-say">{ask.result.source ? `Source: ${ask.result.source}. ` : 'No document was named. '}Answered in {(ask.result.ms / 1000).toFixed(1)} seconds. Marked as a staff test.</p>
+                    </div>}
                   </>}
+              </div>}
+              <div className="hosts-address">
+                {previous && previous !== address
+                  ? <div className="hosts-seg" role="group" aria-label="Address to check">
+                    <button type="button" aria-pressed={!testingOther} onClick={() => selectTarget(address)}>In use</button>
+                    <button type="button" aria-pressed={testingOther} onClick={() => selectTarget(previous)}>Previous</button>
+                  </div>
+                  : <span className="bb-tag ok">{address ? 'In use' : 'Not set'}</span>}
+                <span className="hosts-url" title={target}>{loading ? 'Checking…' : !config ? 'Could not load' : !target ? 'Not set yet' : target.startsWith('https://') ? <><span>https://</span>{target.slice(8)}</> : target}</span>
+                <span className="hosts-acts">
+                  <button type="button" onClick={copyAddress} disabled={!address} className="bb-btn small">{addressCopied ? 'Copied' : 'Copy'}</button>
+                  <button type="button" onClick={() => startEditing(testingOther ? target : undefined)} disabled={!config} className="bb-btn small">{testingOther ? 'Use this address' : address ? 'Edit' : 'Set'}</button>
+                </span>
+                {gatewayNotice && <p className="bb-note" role="status">{gatewayNotice}</p>}
               </div>
             </Card>
-            <aside>
-              <Card className="bb-list hosts-side">
-                <div className="bb-list-head"><h3>Public address</h3></div>
-                <div className="hosts-rows">
-                  <article className={`hosts-row on${previous && previous !== address ? ' pick' : ''}${previous && previous !== address && !testingOther ? ' sel' : ''}`} {...(previous && previous !== address ? { role: 'button', tabIndex: 0, 'aria-pressed': !testingOther, onClick: () => selectTarget(address), onKeyDown: (event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); selectTarget(address) } } } : {})}>
-                    <div className="hosts-top">
-                      {address && <span className="bb-tag ok">In use</span>}{previous && previous !== address && <span className="hosts-pickhint">{testingOther ? 'Select to check' : 'Being checked'}</span>}
-                      <div className="hosts-acts">
-                        <button type="button" onClick={(event) => { event.stopPropagation(); copyAddress() }} disabled={!address} className="bb-btn small">{addressCopied ? 'Copied' : 'Copy'}</button>
-                        <button type="button" onClick={(event) => { event.stopPropagation(); startEditing() }} disabled={!config} className="bb-btn small">{address ? 'Edit' : 'Set'}</button>
-                      </div>
-                    </div>
-                    <div className="hosts-main">
-                      <h4 className="hosts-url">{loading ? 'Checking…' : !config ? 'Could not load' : !address ? 'Not set yet'
-                        : address.startsWith('https://') ? <><span>https://</span>{address.slice(8)}</> : address}</h4>
-                      <p className="hosts-say">Used by the mobile app and every computer.</p>
-                    </div>
-                    {gatewayNotice && <p className="bb-note" role="status">{gatewayNotice}</p>}
-                  </article>
-                  {previous && previous !== address && <article className={`hosts-row pick${testingOther ? ' sel' : ''}`} role="button" tabIndex={0} aria-pressed={testingOther} onClick={() => selectTarget(previous)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); selectTarget(previous) } }}>
-                    <div className="hosts-top"><span className="bb-tag plain">Previous address</span><span className="hosts-pickhint">{testingOther ? 'Being checked' : 'Select to check'}</span><div className="hosts-acts"><button type="button" className="bb-btn small" onClick={(event) => { event.stopPropagation(); startEditing(previous) }}>Use again</button></div></div>
-                    <div className="hosts-main"><h4 className="hosts-url">{previous.replace(/^https:\/\//, '')}</h4><p className="hosts-say">Saved on this browser when the address was last changed here.</p></div>
-                  </article>}
+
+            {open && <div className="hosts-problem" role="status">
+              <span className="bb-tag bad">Open problem</span>
+              <p><strong>{nameList(open.steps.map((id) => names[id])) || 'The chatbot'} {open.steps.length > 1 ? 'have' : 'has'} failed since {whenText(open.start)}.</strong> {open.failures.length === 1 ? 'One check has failed' : `${open.failures.length} checks have failed`} and none has passed since.{reportedBy(open) && ` ${reportedBy(open)}.`}</p>
+            </div>}
+
+            <Card className="bb-list hosts-history">
+              <div className="bb-list-head">
+                <div className="hosts-headtext"><h3>Recent checks</h3>{history.length > 0 && !open && <p>Last problem: {lastText}.</p>}</div>
+                <div className="hosts-acts">
+                  {history.length > 0 && <div className="hosts-seg" role="group" aria-label="Show">
+                    <button type="button" aria-pressed={view === 'checks'} onClick={() => setView('checks')}>All checks</button>
+                    <button type="button" aria-pressed={view === 'problems'} onClick={() => setView('problems')}>Problems{found.length > 0 && <b>{found.length}</b>}</button>
+                  </div>}
+                  {history.length > 0 && <button type="button" className="bb-btn small" onClick={copyHistory} title="Copies every saved check. They are kept on this browser only.">{historyCopied ? 'Copied' : 'Copy list'}</button>}
                 </div>
-              </Card>
-            </aside>
+              </div>
+              {history.length === 0
+                ? <div className="hosts-empty"><Empty title="No checks yet">Each test you run is saved here, on this browser only, with the computers that were online.</Empty></div>
+                : view === 'problems'
+                  ? (found.length === 0
+                    ? <div className="hosts-empty"><Empty title="No problems">Every saved check passed.</Empty></div>
+                    : <div className="hosts-table" role="table" aria-label="Problems">
+                      <div className="hosts-tr head prob" role="row"><span role="columnheader">Started</span><span role="columnheader">Status</span><span role="columnheader">What failed</span><span role="columnheader">Failed checks</span><span role="columnheader">Passed again</span></div>
+                      {found.map((issue) => <div key={issue.n} className="hosts-tr prob" role="row">
+                        <span>{whenText(issue.start)}</span>
+                        <span className={`bb-tag ${issue.end ? 'ok' : 'bad'}`}>{issue.end ? 'Fixed' : 'Open'}</span>
+                        <span>{nameList(issue.steps.map((id) => names[id])) || 'Not fully working'}<small>{reportedBy(issue)}</small></span>
+                        <span>{issue.failures.length}</span>
+                        <span>{issue.end ? `${minutesText(issue.minutes)} between tests` : 'Not yet'}</span>
+                      </div>)}
+                    </div>)
+                  : <div className="hosts-table" role="table" aria-label="Recent checks">
+                    <div className="hosts-tr head" role="row"><span role="columnheader">Time</span><span role="columnheader">Result</span><span role="columnheader">What happened</span><span role="columnheader">Chatbot speed</span><span role="columnheader">Computers online</span><span /></div>
+                    {shownHistory.map((item) => {
+                      const [tone, label] = resultTag(item)
+                      const opened = openRow === item.at
+                      const snapshot = item.online ? { online: item.online, stopped: item.stopped || [], total: item.total } : null
+                      return <div key={item.at} className={`hosts-entry${opened ? ' open' : ''}`} role="rowgroup">
+                        <button type="button" className="hosts-tr" role="row" aria-expanded={opened} onClick={() => setOpenRow(opened ? null : item.at)}>
+                          <span>{whenText(item.at)}</span>
+                          <span className={`bb-tag ${tone}`}>{label}</span>
+                          <span className="what">{happened(item)}</span>
+                          <span className="c-speed">{item.gateway != null ? `${speed(item.gateway)}, ${item.gateway} ms` : '—'}</span>
+                          <span className={`c-comp${snapshot && snapshot.online.length === 0 ? ' warn' : ''}`}>{snapshot ? (snapshot.online.length === 0 ? 'None online' : snapshot.online.length <= 2 ? snapshot.online.join(', ') : `${snapshot.online.length} online`) : 'Not recorded'}{snapshot?.stopped?.length > 0 && <small>{snapshot.stopped.length} needs attention</small>}</span>
+                          <ChevronDown size={15} aria-hidden="true" />
+                        </button>
+                        {opened && <div className="hosts-detail">
+                          <p><b>Computers online</b>{snapshot ? `${computersText(snapshot)}${snapshot.online.length ? `: ${snapshot.online.join(', ')}` : ''}. ${snapshot.online.length === 0 ? 'No computer was reporting.' : snapshot.stopped?.length ? `Reported off: ${snapshot.stopped.map((entry) => `${entry.name}, ${nameList(entry.services)}`).join('; ')}.` : 'Every service on them was running.'} This does not say which computer answered.` : 'This check was saved before computers were recorded.'}</p>
+                          <p><b>Speed</b>{item.address != null ? `Public address ${item.address} ms` : 'Public address not measured'}{item.gateway != null ? `, chatbot ${item.gateway} ms.` : ', chatbot not measured.'}</p>
+                          {item.proof?.length > 0
+                            ? <div className="hosts-proofbox"><b>Evidence</b>{item.proof.map((line) => <span key={line}>{line}</span>)}</div>
+                            : <p><b>Evidence</b>No evidence was saved with this check.</p>}
+                        </div>}
+                      </div>
+                    })}
+                  </div>}
+              {history.length > 0 && <p className="hosts-foot">{history.filter((item) => item.tone === 'ok').length} of {history.length} saved checks passed. Saved on this browser only. Times between tests are not exact downtime.</p>}
+            </Card>
           </div>
         })()}
       </div>
