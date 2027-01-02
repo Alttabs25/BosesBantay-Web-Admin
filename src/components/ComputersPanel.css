@@ -102,3 +102,11 @@
 .hosts-log { margin-top:0; flex:1 1 auto; min-height:0; grid-template-rows:auto auto minmax(0,1fr); align-content:stretch; }
 .hosts-loglist { min-height:0; overflow:hidden; align-content:start; }
 .hosts-logwhy small { margin-left:8px; color:#8a97a8; font-size:12px; }
+
+.hosts-stepact { display:flex; align-items:center; justify-content:flex-end; gap:12px; }
+.hosts-stepact > small { color:var(--muted); font-size:12px; text-align:right; }
+.hosts-row.pick { cursor:pointer; }
+.hosts-row.pick.sel, .hosts-row.on.pick.sel { box-shadow:inset 0 0 0 2px #1f66d6; }
+.hosts-pickhint { color:var(--muted); font-size:12px; }
+.hosts-row.pick.sel .hosts-pickhint { color:var(--blue); font-weight:500; }
+.hosts-pickhint { white-space:nowrap; }

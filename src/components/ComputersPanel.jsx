@@ -126,6 +126,8 @@ export default function ComputersPanel() {
   const [fit, setFit] = useState(4)
   const logList = useRef(null)
   const nodesRef = useRef([])
+  const [picked, setPicked] = useState(null) // an address chosen to test instead of the one in use
+  const [stepBusy, setStepBusy] = useState(null) // 'address' or 'status' while one step is being checked
   const [historyCopied, setHistoryCopied] = useState(false)
   const [previous, setPrevious] = useState(() => { try { return localStorage.getItem(PREVIOUS_KEY) || '' } catch { return '' } })
   const mounted = useRef(true)
@@ -263,11 +265,33 @@ export default function ComputersPanel() {
     setSaving(false)
   }
 
+  const target = picked && picked !== address ? picked : address
+  const testingOther = Boolean(target) && target !== address
+
+  const selectTarget = (value) => { if (check?.running || stepBusy) return; setPicked(value === address ? null : value); setCheck(null) }
+
+  // Check one step on its own. The voice and AI steps come from the same status request as the chatbot step, so they refresh together.
+  const checkStep = async (group) => {
+    if (!target || check?.running || stepBusy) return
+    setStepBusy(group)
+    let part
+    if (group === 'address') {
+      const reach = await addressAnswers(target)
+      part = { address: reach.up ? { state: 'ok', ms: reach.ms, say: 'The address answers.' } : { state: 'bad', ms: reach.ms, say: 'Nothing answers at this address. Please check that it is correct and that a host computer is online.' } }
+    } else {
+      const { data } = await supabase.auth.getSession()
+      const full = await runCheck(target, data?.session?.access_token)
+      part = { address: full.address, gateway: full.gateway, voice: full.voice, ai: full.ai }
+    }
+    if (mounted.current) { setCheck((now) => ({ running: false, at: new Date(), result: { ...(now?.result || {}), ...part } })); setStepBusy(null) }
+  }
+
   const startCheck = async () => {
-    if (!address || check?.running) return
+    if (!target || check?.running || stepBusy) return
     setCheck({ running: true, at: null, result: null })
     const { data } = await supabase.auth.getSession()
-    const result = await runCheck(address, data?.session?.access_token)
+    const result = await runCheck(target, data?.session?.access_token)
+    if (testingOther) { if (mounted.current) setCheck({ running: false, at: new Date(), result }); return } // a test of another address is not added to Recent checks
     const said = verdict(result)
     // Which computers were online at this moment, and any service a computer itself reports as off
     const live = nodesRef.current.filter((item) => item.status === 'active' && ['Online', 'Needs attention'].includes(nodeState(item).label))
@@ -384,7 +408,8 @@ export default function ComputersPanel() {
             </div>)}
 
         {tab === 'connection' && (() => {
-          const said = verdict(check?.result)
+          const complete = check?.result && STEPS.every(([id]) => check.result[id])
+          const said = complete ? verdict(check.result) : null
           const running = check?.running
           const passed = history.filter((item) => item.tone === 'ok').length
           const names = Object.fromEntries(STEPS.map(([id, label]) => [id, label]))
@@ -407,28 +432,31 @@ export default function ComputersPanel() {
           const headline = said?.tone === 'bad' ? said.say : [gatewayMs != null ? `${speed(gatewayMs)}, ${gatewayMs} ms.` : '', lastText].filter(Boolean).join(' ')
           return <div className="bb-board work">
             <Card className="bb-list main hosts-library">
-              <div className="bb-list-head"><h3>Connection check</h3><button type="button" className="bb-btn main small" onClick={startCheck} disabled={!address || running}>{running ? 'Testing…' : check?.result ? 'Test again' : 'Run test'}</button></div>
+              <div className="bb-list-head"><h3>Connection check</h3><button type="button" className="bb-btn main small" onClick={startCheck} disabled={!target || running || Boolean(stepBusy)}>{running ? 'Testing…' : check?.result ? 'Test again' : 'Run test'}</button></div>
               <div className="hosts-rows steps">
                 <article className="hosts-row step on">
                   <span className={`bb-tag ${running ? 'plain' : said ? tagFor[said.tone] : 'plain'}`}>{running ? 'Testing' : said ? (said.tone === 'ok' ? 'All good' : said.tone === 'warn' ? 'Partly working' : 'Needs attention') : 'Not tested'}</span>
                   <div className="hosts-main">
-                    <h4>{running ? 'Testing the connection' : said ? said.title : 'Can residents reach the chatbot?'}</h4>
-                    <p className="hosts-say">{running ? 'This takes a few seconds. No question is sent to the chatbot.' : said ? headline : 'Select Run test to check each step. No question is sent to the chatbot, and nothing is changed.'}</p>
+                    <h4>{running ? 'Testing the connection' : said ? (testingOther ? said.title.replace('Residents can reach the chatbot', 'The previous address works').replace('Residents may not reach the chatbot', 'The previous address is not working') : said.title) : testingOther ? 'Does the previous address still work?' : 'Can residents reach the chatbot?'}</h4>
+                    <p className="hosts-say">{running ? 'This takes a few seconds. No question is sent to the chatbot.' : said ? (testingOther ? `${headline.split(' Last problem')[0].split(' No problems')[0]} Not added to Recent checks.`.trim() : headline) : 'Select Run test, or Check on a single step. No question is sent to the chatbot, and nothing is changed.'}</p>
                   </div>
                   {check?.at && !running ? <span className="hosts-chip">Tested {check.at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span> : <span />}
                 </article>
                 {STEPS.map(([id, name, does]) => {
                   const item = check?.result?.[id]
-                  if (!item || running) {
-                    return <article key={id} className="hosts-row step slim" title={does}><span className="bb-tag plain">{running ? 'Testing' : 'Not tested'}</span><div className="hosts-main"><h4>{name}</h4></div><span className="hosts-speed"><small>{does}</small></span></article>
+                  const group = id === 'address' ? 'address' : 'status'
+                  const testing = running || stepBusy === group
+                  const action = <button type="button" className="bb-btn small" onClick={() => checkStep(group)} disabled={!target || running || Boolean(stepBusy)}>{item ? 'Check again' : 'Check'}</button>
+                  if (!item || testing) {
+                    return <article key={id} className="hosts-row step slim" title={does}><span className="bb-tag plain">{testing ? 'Testing' : 'Not tested'}</span><div className="hosts-main"><h4>{name}</h4></div><span className="hosts-stepact"><small>{does}</small>{action}</span></article>
                   }
                   if (item.state === 'bad') {
-                    return <article key={id} className="hosts-row step bad"><span className="bb-tag bad">Failed</span><div className="hosts-main"><h4>{name}</h4><p className="hosts-say">{item.say}</p></div><span /></article>
+                    return <article key={id} className="hosts-row step bad"><span className="bb-tag bad">Failed</span><div className="hosts-main"><h4>{name}</h4><p className="hosts-say">{item.say}</p></div><span className="hosts-stepact">{action}</span></article>
                   }
                   return <article key={id} className="hosts-row step slim">
                     <span className={`bb-tag ${item.state === 'ok' ? 'ok' : 'plain'}`}>{item.state === 'ok' ? 'Passed' : 'Not checked'}</span>
                     <div className="hosts-main"><h4>{name}</h4></div>
-                    {item.ms != null ? <span className="hosts-speed">{speed(item.ms)} <small>{item.ms} ms</small></span> : <span className="hosts-speed">Ready</span>}
+                    <span className="hosts-stepact">{item.ms != null ? <span className="hosts-speed">{speed(item.ms)} <small>{item.ms} ms</small></span> : item.state === 'ok' ? <span className="hosts-speed">Ready</span> : null}{action}</span>
                   </article>
                 })}
               </div>
@@ -455,12 +483,12 @@ export default function ComputersPanel() {
               <Card className="bb-list hosts-side">
                 <div className="bb-list-head"><h3>Public address</h3></div>
                 <div className="hosts-rows">
-                  <article className="hosts-row on">
+                  <article className={`hosts-row on${previous && previous !== address ? ' pick' : ''}${previous && previous !== address && !testingOther ? ' sel' : ''}`} {...(previous && previous !== address ? { role: 'button', tabIndex: 0, 'aria-pressed': !testingOther, onClick: () => selectTarget(address), onKeyDown: (event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); selectTarget(address) } } } : {})}>
                     <div className="hosts-top">
-                      {address && <span className="bb-tag ok">In use</span>}
+                      {address && <span className="bb-tag ok">In use</span>}{previous && previous !== address && <span className="hosts-pickhint">{testingOther ? 'Select to check' : 'Being checked'}</span>}
                       <div className="hosts-acts">
-                        <button type="button" onClick={copyAddress} disabled={!address} className="bb-btn small">{addressCopied ? 'Copied' : 'Copy'}</button>
-                        <button type="button" onClick={() => startEditing()} disabled={!config} className="bb-btn small">{address ? 'Edit' : 'Set'}</button>
+                        <button type="button" onClick={(event) => { event.stopPropagation(); copyAddress() }} disabled={!address} className="bb-btn small">{addressCopied ? 'Copied' : 'Copy'}</button>
+                        <button type="button" onClick={(event) => { event.stopPropagation(); startEditing() }} disabled={!config} className="bb-btn small">{address ? 'Edit' : 'Set'}</button>
                       </div>
                     </div>
                     <div className="hosts-main">
@@ -470,8 +498,8 @@ export default function ComputersPanel() {
                     </div>
                     {gatewayNotice && <p className="bb-note" role="status">{gatewayNotice}</p>}
                   </article>
-                  {previous && previous !== address && <article className="hosts-row">
-                    <div className="hosts-top"><span className="bb-tag plain">Previous address</span><div className="hosts-acts"><button type="button" className="bb-btn small" onClick={() => startEditing(previous)}>Use again</button></div></div>
+                  {previous && previous !== address && <article className={`hosts-row pick${testingOther ? ' sel' : ''}`} role="button" tabIndex={0} aria-pressed={testingOther} onClick={() => selectTarget(previous)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); selectTarget(previous) } }}>
+                    <div className="hosts-top"><span className="bb-tag plain">Previous address</span><span className="hosts-pickhint">{testingOther ? 'Being checked' : 'Select to check'}</span><div className="hosts-acts"><button type="button" className="bb-btn small" onClick={(event) => { event.stopPropagation(); startEditing(previous) }}>Use again</button></div></div>
                     <div className="hosts-main"><h4 className="hosts-url">{previous.replace(/^https:\/\//, '')}</h4><p className="hosts-say">Saved on this browser when the address was last changed here.</p></div>
                   </article>}
                 </div>
