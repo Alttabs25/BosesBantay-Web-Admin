@@ -271,7 +271,7 @@ export default function ComputersPanel() {
     const said = verdict(result)
     // Which computers were online at this moment, and any service a computer itself reports as off
     const live = nodesRef.current.filter((item) => item.status === 'active' && ['Online', 'Needs attention'].includes(nodeState(item).label))
-    const online = live.filter((item) => nodeState(item).label === 'Online').map((item) => item.name)
+    const online = live.map((item) => item.name)
     const stopped = live.map((item) => ({ name: item.name, services: Object.entries(SERVICE_LABELS).filter(([key]) => item.health?.[key] && item.health[key] !== 'online').map(([, label]) => label) })).filter((item) => item.services.length)
     const entry = { at: Date.now(), tone: said.tone, failed: firstFailed(result), address: result.address?.ms ?? null, gateway: result.gateway?.ms ?? null, online, stopped }
     const next = [entry, ...readHistory()].slice(0, 200)
@@ -303,7 +303,10 @@ export default function ComputersPanel() {
   }
 
   const total = nodes.filter((item) => item.status === 'active').length
-  const onlineCount = nodes.filter((item) => item.status === 'active' && nodeState(item).label === 'Online').length
+  // A computer that is reporting with a service off is still online; it needs attention
+  const reporting = nodes.filter((item) => item.status === 'active' && ['Online', 'Needs attention'].includes(nodeState(item).label))
+  const onlineCount = reporting.length
+  const attentionCount = reporting.filter((item) => nodeState(item).label === 'Needs attention').length
   const tabs = [['computers', 'Computers'], ['connection', 'Connection settings']]
 
   return (
@@ -316,7 +319,7 @@ export default function ComputersPanel() {
         <Tabs items={tabs} value={tab} onChange={setTab} label="Computers sections" />
         <div className="bb-meta">
           <div className="bb-status">
-            <div className="bb-state" role="status">{!loading && <span className={`bb-live ${onlineCount ? '' : 'off'}`}><i aria-hidden="true" />{onlineCount} of {total} online</span>}{updated && <time className="bb-when">Updated {updated.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>}</div>
+            <div className="bb-state" role="status">{!loading && <span className={`bb-live ${onlineCount ? '' : 'off'}`}><i aria-hidden="true" />{onlineCount} of {total} online{attentionCount > 0 && `, ${attentionCount} ${attentionCount === 1 ? "needs" : "need"} attention`}</span>}{updated && <time className="bb-when">Updated {updated.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>}</div>
             <button type="button" className="bb-round" onClick={refresh} disabled={refreshing} aria-label="Refresh"><RotateCw size={16} className={refreshing ? 'spin' : undefined} aria-hidden="true" /></button>
           </div>
         </div>
