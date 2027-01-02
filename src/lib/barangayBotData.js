@@ -283,11 +283,32 @@ function toCheck(rows) {
   return groups
 }
 
+// A question the keyword list could not file ("Other") takes its topic from where its answer came from: the topic that other
+// questions answered from the same page have, else the name of that document. Nothing is listed by hand, so new documents work too.
+const VAGUE = new Set(['Other', 'Sensitive', 'Fees and payments'])
+const citedPage = answer => (answer ?? '').match(/(?:^|\n)Source: (.+?) p\.(\d+)/)
+const documentTopic = file => file.replace(/\.\w{2,5}$/, '').replace(/[_]+/g, ' ').replace(/\bs\.? ?(?:19|20)\d\d\b/i, '').replace(/^Barangay (?=(?:Resolution|Ordinance)\b)/i, '').replace(/\bNo\.\s*/i, '').replace(/\s+/g, ' ').trim()
+export function namedTopics(rows) {
+  const votes = new Map()
+  for (const row of rows) {
+    const cited = !VAGUE.has(row.topic) && citedPage(row.answer)
+    if (!cited) continue
+    const key = `${cited[1]} ${cited[2]}`, found = votes.get(key) ?? votes.set(key, new Map()).get(key)
+    found.set(row.topic, (found.get(row.topic) ?? 0) + 1)
+  }
+  return rows.map(row => {
+    const cited = row.topic === 'Other' && row.outcome === 'answered' && citedPage(row.answer)
+    if (!cited) return row
+    const found = [...(votes.get(`${cited[1]} ${cited[2]}`) ?? [])].sort((a, b) => b[1] - a[1])
+    return { ...row, topic: found[0]?.[0] ?? documentTopic(cited[1]) }
+  })
+}
+
 /** Everything the page shows. rows: the last two periods, oldest first. first: when the first resident question was saved. */
 export function summarize(rows, days = 7, first = null, now = Date.now(), tests = false) {
   // A held answer was not given, so it counts as not answered, but no document is missing.
   // A refused question about a known barangay topic is really one that the documents do not cover. Any other refused question is for staff to sort.
-  const all = rows.map(row => ({ ...row, ...(row.outcome === 'held' && { held: true, outcome: 'failed', got: 'failed' }), ...(refusedOne(row) && (row.topic === 'Other' ? { refused: true } : { outcome: 'not_in_documents', got: 'not_in_documents' })), time: new Date(row.asked_at).getTime() }))
+  const all = namedTopics(rows).map(row => ({ ...row, ...(row.outcome === 'held' && { held: true, outcome: 'failed', got: 'failed' }), ...(refusedOne(row) && (row.topic === 'Other' ? { refused: true } : { outcome: 'not_in_documents', got: 'not_in_documents' })), time: new Date(row.asked_at).getTime() }))
   const month = all.filter(row => row.time >= now - OFTEN_DAYS * DAY) // for what residents ask often, and what staff marked
   const timed = all.filter(row => row.time >= now - 2 * days * DAY) // two periods
   const recent = timed.filter(row => row.time >= now - days * DAY)

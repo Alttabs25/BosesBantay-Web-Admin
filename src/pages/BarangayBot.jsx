@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowUp, ArrowUpRight, Check, ChevronLeft, ChevronRight, Copy, MessageCircle, Plus, RotateCcw, Search, SquarePen, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -6,6 +6,8 @@ import { can } from '../config/permissions'
 import { useAuth } from '../context/AuthContext'
 import Reader from './BarangayBotReader'
 import { titleOf as docTitle } from './BarangayBotDocs'
+import { Rank, ranked, TopArea, TOP } from './BarangayBotRank'
+import { readRank, saveRank } from '../lib/barangayRank'
 import { markRight, saveReason, REASONS, rateAnswer, readDocument, readDocuments, readFixes, readInsights, saveFix, isAnswer, isGapFix, openGaps, sameQuestion } from '../lib/barangayBotData'
 import { periodName, periodStats } from '../lib/barangayPeriod'
 import { documentsOf, documentState, readFaqs, saveFaq } from '../lib/barangayFaq'
@@ -70,10 +72,11 @@ export default function BarangayBot({ active = true }) {
   const [files, setFiles] = useState(null)
   const [maxTurns, setMaxTurns] = useState(10)
   const [job, setJob] = useState(null) // the document being added, approved or removed, or how that ended
+  const [rank, setRank] = useState({ names: [], saved: true, ready: false, note: '' }) // the top three documents
   const [find, setFind] = useState('')
   const [copied, setCopied] = useState(-1)
   const [insights, setInsights] = useState(null)
-  const [tab, setTab] = useState('inbox') // the section on screen
+  const [tab, setTab] = useState('overview') // the section on screen
   const [about, setAbout] = useState('') // the Reports list narrowed to one document
   const [way, setWay] = useState(0) // 1 when moving to a tab on the right, -1 to the left, 0 before the first switch
   const view = useRef(null)
@@ -227,6 +230,10 @@ export default function BarangayBot({ active = true }) {
     catch { setKnowledge(null) }
   }
   useEffect(() => { if (tab === 'documents') loadKnowledge() }, [tab, files])
+  useEffect(() => {
+    if (tab !== 'documents') return
+    readRank().then(names => setRank(now => names ? { names, saved: true, ready: true, note: '' } : { ...now, saved: false, ready: true }), failure => setRank(now => ({ ...now, ready: false, note: failure.message })))
+  }, [tab])
   // Is the bot on? A site without the local proxy answers with a page instead, which also means no.
   async function loadBot() {
     try { const { max_turns, stop, published: uses } = await (await fetch(base + '/api/config', { signal: AbortSignal.timeout(5000) })).json(); setMaxTurns(max_turns); setCanStop(Boolean(stop)); setUsesPublished(uses !== false); setOnline(true); setError(previous => previous === OFF ? '' : previous) }
@@ -334,7 +341,8 @@ export default function BarangayBot({ active = true }) {
   const full = turns >= maxTurns
   const approved = files?.filter(file => file.status === 'approved').length ?? 0
   const waiting = useMemo(() => files?.filter(file => file.status === 'pending') ?? [], [files])
-  const shown = files?.filter(file => file.name.toLowerCase().includes(find.trim().toLowerCase())) ?? []
+  const sought = useDeferredValue(find) // typing stays quick while the list catches up
+  const shown = files?.filter(file => file.name.toLowerCase().includes(sought.trim().toLowerCase())) ?? []
 
   async function copy(text, index) { try { await navigator.clipboard.writeText(text); setCopied(index); setTimeout(() => setCopied(-1), 1500) } catch { /* clipboard blocked */ } }
   // Nothing is suggested before the bot has answered it from the approved documents. After a document changes, the bot tries the questions again.
@@ -668,7 +676,20 @@ export default function BarangayBot({ active = true }) {
     const file = files?.find(entry => entry.name === name), shown = version ?? file?.inUse ?? file?.waiting
     return !file ? null : shown && shown === file.inUse ? 'In use' : shown && shown === file.waiting ? 'Waiting for approval' : 'Not in use'
   }
-  const documentRows = rows => <DocList search={<label className="bb-search"><Search size={15} aria-hidden="true" /><input value={find} onChange={event => setFind(event.target.value)} placeholder="Search documents" aria-label="Search documents" /></label>} files={rows} bot={knowledge} open={docOpen} onOpen={setDocOpen} used={name => usedBy(name).length} busy={adding}
+  const ranks = rank.names.filter(name => files?.some(file => file.name === name))
+  const mayRank = allowed('approve') && rank.ready
+  // Shown at once. If the database refuses, the old order comes back and says why.
+  const keepRank = (names, note) => {
+    setRank(now => ({ ...now, names, note: note || (now.saved ? 'Saving' : '') }))
+    if (rank.saved) saveRank(names).then(() => setRank(now => ({ ...now, note: note ? `Saved. ${note}` : 'Saved' })), failure => setRank(now => ({ ...now, names: rank.names, note: failure.message })))
+  }
+  const placeRank = (name, place) => {
+    if (!files.some(file => file.name === name && (file.inUse || ranks.includes(name)))) return
+    const next = ranked(ranks, name, place)
+    if (next.names.join('\n') !== ranks.join('\n')) keepRank(next.names, next.out ? `${docTitle(next.out)} left the top three.` : '')
+  }
+  const unrank = name => keepRank(ranks.filter(item => item !== name), '')
+  const documentRows = rows => <DocList rank={{ names: ranks, may: mayRank, add: name => ranks.length < TOP ? placeRank(name, ranks.length) : setRank(now => ({ ...now, note: 'All three places are taken. Take one off first.' })), remove: unrank }} search={<label className="bb-search"><Search size={15} aria-hidden="true" /><input value={find} onChange={event => setFind(event.target.value)} placeholder="Search documents" aria-label="Search documents" /></label>} files={rows} bot={knowledge} open={docOpen} onOpen={setDocOpen} used={name => usedBy(name).length} busy={adding}
     may={{ approve: allowed('approve'), add: allowed('create'), remove: allowed('delete') }} reports={name => needed.filter(entry => docsOf(entry).includes(name)).length} onReports={name => go('inbox', 'all', name)}
     changes={name => (updates ?? []).filter(update => update.data.name === name)} change={{ mayApprove: allowed('approve'), ask: tryVersion, onStep: updateStep }} onRead={openPaper} onApprove={askApprove} onUse={askUse} onAdd={(file, name) => upload(file, false, name)} onStop={canStop ? askStop : null} onDownload={download} onRemove={askRemove} />
   // Waiting ones first, as they need somebody.
@@ -711,7 +732,7 @@ export default function BarangayBot({ active = true }) {
         <Card className="days" title={span === 'month' ? 'Week by week' : 'Day by day'}><Bars key={`${span}${back}`} bars={stats.bars} /></Card>
 
         <Card className="quarter" title="Most asked topics">
-          {stats.topics.length ? <ol className="bb-topasks">{stats.topics.slice(0, 4).map(({ topic, count }) => <li key={topic}><span title={topic}>{topic}</span><b>{count}</b></li>)}</ol>
+          {stats.topics.some(item => item.topic !== 'Other') ? <ol className="bb-topasks">{stats.topics.filter(item => item.topic !== 'Other').slice(0, 4).map(({ topic, count }) => <li key={topic}><span title={topic}>{topic}</span><b>{count}</b></li>)}</ol>
             : <Empty title="No questions">Nothing was asked {inName}.</Empty>}
         </Card>
         <Card className="quarter" title="No answer yet" actions={[['See all questions with no answer', ArrowUpRight, () => go('inbox', 'gaps')]]}>
@@ -740,7 +761,7 @@ export default function BarangayBot({ active = true }) {
 
       {tab === 'documents' && section(
         'Library', false,
-        files?.length ? <>{documentRows(ordered)}{changes('Changes to removed documents', update => !files.some(file => file.name === update.data.name), 'Their document is no longer in the library.')}</>
+        files?.length ? <><TopArea names={ranks} files={files} onPlace={placeRank} onRemove={unrank}>{rank.ready && <Rank files={files} may={mayRank} saved={rank.saved} note={rank.note} onPlace={placeRank} onRemove={unrank} />}{documentRows(ordered)}</TopArea>{changes('Changes to removed documents', update => !files.some(file => file.name === update.data.name), 'Their document is no longer in the library.')}</>
           : loading && !files ? ghosts
           : files ? <Empty title="No documents yet">Please add the first document.</Empty>
             : <Empty title="The documents could not be loaded">{dataError || 'Please refresh this page.'}{tryAgain}</Empty>,

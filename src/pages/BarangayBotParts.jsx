@@ -306,6 +306,7 @@ const HELP = {
     ['In use', 'The bot answers only from approved documents.'],
     ['Waiting', 'A new or changed document is not used until it is approved.'],
     ['Versions', 'Earlier versions are kept under their own document.'],
+    ['Top three', 'Drag up to three documents to the top. Drag one back to take it off.'],
   ]],
 }
 const MARKS = [

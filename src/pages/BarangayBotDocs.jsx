@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { byVersion, Change } from './BarangayBotUpdate'
-import { ArrowDownUp, Check, CheckCircle2, ChevronDown, Clock3, Download, Eye, PauseCircle, Plus, Trash2 } from 'lucide-react'
+import { Lift } from './BarangayBotRank'
+import { ArrowDownUp, Check, CheckCircle2, ChevronDown, Clock3, Download, Eye, PauseCircle, Plus, Star, StarOff, Trash2 } from 'lucide-react'
 
 const short = value => new Date(value).toLocaleDateString('en', { month: 'short', day: 'numeric' })
 const day = value => value ? new Date(value).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }) : ''
@@ -62,8 +63,9 @@ function Sort({ value, onChange }) {
 }
 
 /** The documents, one card to a row. bot: {file name: versions the bot searches}, or null when it cannot be asked. */
-export function DocList({ search, files, bot, open, onOpen, used, may, busy, reports, onReports, changes, change, onRead, onApprove, onUse, onAdd, onStop, onDownload, onRemove }) {
+export function DocList({ search, files, bot, open, onOpen, used, may, busy, reports, onReports, changes, change, onRead, onApprove, onUse, onAdd, onStop, onDownload, onRemove, rank }) {
   const [shown, setShown] = useState([]) // documents whose versions are showing
+  const seen = useRef(new Set()) // versions are only drawn once somebody has opened them, so a long list stays light
   const [only, setOnly] = useState('all'), [sort, setSort] = useState('first')
   const choices = FILTERS.map(([key, label, test]) => [key, label, files.filter(test).length]).filter(([key, , total]) => key === 'all' || total)
   const shownOnly = choices.some(([key]) => key === only) ? only : 'all'
@@ -78,14 +80,18 @@ export function DocList({ search, files, bot, open, onOpen, used, may, busy, rep
       const [state, tone] = stateOf(file, bot), current = versions.find(entry => entry.n === (inUse ?? waiting)) ?? versions[0]
       const items = [{ label: 'Download text', Icon: Download, run: () => onDownload(name, read) },
         ...(onStop && may.approve && inUse ? [{ label: 'Stop using', Icon: PauseCircle, run: () => onStop(file), off: busy }] : []),
+        ...(rank?.may && (inUse || rank.names.includes(name)) ? [rank.names.includes(name) ? { label: 'Take off the top three', Icon: StarOff, run: () => rank.remove(name) } : { label: 'Add to the top three', Icon: Star, run: () => rank.add(name) }] : []),
         ...(may.remove ? [{ label: 'Delete', Icon: Trash2, run: () => onRemove(name), danger: true, off: busy }] : [])]
       const number = inUse ?? waiting ?? current?.n ?? 1
       const made = changes?.(name) ?? [], sorted = byVersion(versions, made), more = versions.length > 1 || made.length > 0
       const rows = list => list.map(update => <Change key={update.id} update={update} {...change} inDoc />)
       const pending = made.filter(update => update.state === 'waiting' || update.state === 'approved').length, opened = all || pending > 0 && !shown.includes(`-${name}`)
       const Mark = waiting || !inUse && tone !== 'off' ? Clock3 : inUse ? CheckCircle2 : PauseCircle
-      return <li key={name} className={`bb-doc${waiting ? ' needs' : ''}${all ? ' on' : ''}`} style={{ '--i': place }}>
-        <div className="bb-doc-top"><span className={`bb-doc-chip ${tone}`}><Mark size={12} aria-hidden="true" />{kind.toUpperCase()} · v{number}</span>
+      const spot = rank?.names.indexOf(name) ?? -1
+      const movable = Boolean(rank?.may && inUse)
+      if (opened) seen.current.add(name)
+      return <Lift key={name} name={name} movable={movable} className={`bb-doc${waiting ? ' needs' : ''}${all ? ' on' : ''}${movable ? ' movable' : ''}`} style={{ '--i': place }}>
+        <div className="bb-doc-top"><span className={`bb-doc-chip ${tone}`}><Mark size={12} aria-hidden="true" />{kind.toUpperCase()} · v{number}</span>{spot >= 0 && <span className="bb-doc-top3">Top {spot + 1}</span>}
           <time>{current?.added ? short(current.added) : ''}</time><Menu name={name} items={items} /></div>
         <button type="button" className="bb-doc-name" title={`Read ${name}`} onClick={event => onRead(event, name, read)}>{titleOf(name)}</button>
         <p className={`bb-doc-state ${tone}`}>{[state, inUse && waiting && `version ${waiting} is waiting`, count > 0 && `used by ${count} ${count === 1 ? 'answer' : 'answers'}`].filter(Boolean).join(' · ')}</p>
@@ -96,7 +102,7 @@ export function DocList({ search, files, bot, open, onOpen, used, may, busy, rep
           {reports?.(name) > 0 && <button type="button" className="bb-btn small" onClick={() => onReports(name)}>{reports(name)} open {reports(name) === 1 ? 'report' : 'reports'}</button>}
           {more && <button type="button" className="bb-quiet bb-doc-more" aria-expanded={opened} onClick={() => { if (open === name) onOpen(''); setShown(opened ? [...shown.filter(item => item !== name), `-${name}`] : [...shown.filter(item => item !== `-${name}`), name]) }}>{[versions.length > 1 && `${versions.length} versions`, made.length > 0 && `${made.length} ${made.length === 1 ? 'change' : 'changes'}`].filter(Boolean).join(', ')}<ChevronDown size={14} aria-hidden="true" /></button>}
         </div></div></div>
-        {more && <div className={`bb-fold${opened ? ' open' : ''}`} inert={!opened}><div>
+        {more && <div className={`bb-fold${opened ? ' open' : ''}`} inert={!opened}><div>{seen.current.has(name) && <>
           {sorted.open.length > 0 && <div className="bb-pasts"><h5>Not in a version yet</h5>{rows(sorted.open)}</div>}
           <ul className="bb-versions">{versions.map(entry => <li key={entry.n}>
           <span><b>Version {entry.n}</b><small>{entry.n === inUse ? 'In use' : entry.n === waiting ? 'Waiting' : 'Not used'}, {day(entry.added)}</small></span>
@@ -105,8 +111,8 @@ export function DocList({ search, files, bot, open, onOpen, used, may, busy, rep
           {sorted.under.get(entry.n)?.length > 0 && <div className="bb-pasts">{rows(sorted.under.get(entry.n))}</div>}
         </li>)}</ul>
           {sorted.earlier.length > 0 && <div className="bb-pasts"><h5>Earlier changes</h5>{rows(sorted.earlier)}</div>}
-        </div></div>}
-      </li>
+        </>}</div></div>}
+      </Lift>
     })}</ul>
   </div>
 }
